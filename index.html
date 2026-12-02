@@ -1,0 +1,3030 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TelcoPay — ระบบตรวจสอบยอดและจัดการบิลค่าโทรศัพท์</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Font Awesome 6 Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Canvas Confetti for payment celebration -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            telco: {
+              50: '#eef6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              300: '#93c5fd',
+              400: '#60a5fa',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+              950: '#172554',
+            }
+          },
+          boxShadow: {
+            'phone': '0 25px 60px -15px rgba(0, 0, 0, 0.45), 0 0 0 12px #1e293b, 0 0 0 14px #475569',
+            'glow-blue': '0 10px 25px -5px rgba(37, 99, 235, 0.4)',
+            'glow-red': '0 10px 25px -5px rgba(220, 38, 38, 0.35)',
+            'glow-green': '0 10px 25px -5px rgba(16, 185, 129, 0.35)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    * { -webkit-tap-highlight-color: transparent; }
+
+    @media print {
+      body > *:not(#receipt-modal) {
+        display: none !important;
+      }
+      #receipt-modal {
+        position: static !important;
+        inset: auto !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        background: white !important;
+        padding: 0 !important;
+        display: block !important;
+      }
+      #receipt-modal > div {
+        max-width: 100% !important;
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 16px !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-800 antialiased min-h-screen flex flex-col items-center justify-start p-0 md:p-6 transition-all duration-300">
+
+  <!-- TOP CONTROL BAR -->
+  <header class="w-full max-w-5xl md:mb-4 px-4 py-2.5 md:py-3 bg-slate-800/90 backdrop-blur-md border-b md:border border-slate-700/60 md:rounded-2xl flex flex-wrap items-center justify-between gap-2 text-white shadow-xl shrink-0">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/30">
+        <i class="fa-solid fa-tower-cell text-white text-base md:text-lg"></i>
+      </div>
+      <div>
+        <h1 class="text-sm md:text-base font-bold tracking-tight flex items-center gap-2">
+          <span>TelcoPay</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 font-medium">User & Admin</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">ระบบตรวจสอบยอดหนี้ค้างชำระ และจัดการบิลค่าโทรศัพท์</p>
+      </div>
+    </div>
+
+    <!-- Role Switcher & Controls -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="bg-slate-900/90 p-1 rounded-xl border border-slate-700 flex items-center">
+        <button id="btn-switch-user" onclick="switchRole('user')" class="px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 bg-blue-600 text-white shadow-md">
+          <i class="fa-solid fa-user"></i>
+          <span>ส่วนผู้ใช้ (User)</span>
+        </button>
+        <button id="btn-switch-admin" onclick="switchRole('admin')" class="px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 text-slate-400 hover:text-white">
+          <i id="header-admin-icon" class="fa-solid fa-lock text-[11px]"></i>
+          <span>ส่วนแอดมิน (Admin)</span>
+        </button>
+      </div>
+
+      <!-- View Mode (Mobile Frame vs Full Screen) - Desktop only -->
+      <button onclick="toggleViewMode()" id="view-mode-btn" class="hidden md:flex px-3 py-2 bg-slate-700/70 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium border border-slate-600 items-center gap-1.5 transition" title="สลับโหมดจอมือถือ / เต็มจอ">
+        <i id="view-mode-icon" class="fa-solid fa-expand"></i>
+        <span id="view-mode-text">เต็มหน้าจอ</span>
+      </button>
+
+      <!-- Reset Demo Data -->
+      <button onclick="confirmResetDemoData()" class="px-2.5 md:px-3 py-2 bg-slate-700/70 hover:bg-amber-600/80 text-slate-200 hover:text-white rounded-xl text-xs font-medium border border-slate-600 transition flex items-center gap-1.5" title="คืนค่าข้อมูลตัวอย่าง">
+        <i class="fa-solid fa-rotate-left"></i>
+        <span class="hidden sm:inline">รีเซ็ตข้อมูล</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <div id="device-wrapper" class="w-full max-w-[440px] transition-all duration-300 relative flex justify-center flex-1 md:flex-initial">
+
+    <!-- PHONE SHELL / RESPONSIVE APP SHELL -->
+    <div id="phone-frame" class="w-full bg-slate-950 md:rounded-[44px] md:shadow-phone md:border-[8px] md:border-slate-800 overflow-hidden relative transition-all duration-300 flex flex-col h-[calc(100dvh-58px)] md:h-[860px] md:max-h-[92vh]">
+
+      <!-- TOP PHONE NOTCH (Desktop Mobile Frame) -->
+      <div id="phone-notch" class="hidden md:flex w-full bg-slate-950 pt-3 pb-1 px-7 items-center justify-between text-white text-[12px] font-semibold select-none z-30 shrink-0">
+        <span id="live-clock">09:41</span>
+        <div class="h-4 w-28 bg-black rounded-full flex items-center justify-center gap-1.5 px-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span class="text-[9px] text-slate-400 font-mono tracking-wider">5G TELCO</span>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs">
+          <i class="fa-solid fa-signal text-[10px]"></i>
+          <i class="fa-solid fa-wifi text-[10px]"></i>
+          <i class="fa-solid fa-battery-three-quarters text-xs text-emerald-400"></i>
+        </div>
+      </div>
+
+      <!-- APP SCREEN VIEWPORT -->
+      <div id="app-screen" class="w-full flex-1 min-h-0 bg-slate-50 text-slate-900 relative flex flex-col select-text font-sans overflow-hidden">
+
+        <!-- ============================================== -->
+        <!-- 1. USER INTERFACE (ส่วนของผู้ใช้งาน / ลูกค้า) -->
+        <!-- ============================================== -->
+        <div id="user-view" class="flex-1 min-h-0 flex flex-col">
+
+          <!-- Scrollable Content -->
+          <div id="user-scroll-area" class="flex-1 overflow-y-auto pb-6">
+
+            <!-- USER APP HEADER -->
+            <div class="bg-gradient-to-br from-blue-700 via-indigo-700 to-blue-900 text-white p-5 pt-4 pb-6 rounded-b-[28px] shadow-lg relative overflow-hidden">
+              <div class="absolute -right-8 -bottom-8 w-36 h-36 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+              <div class="absolute -left-6 top-0 w-28 h-28 bg-blue-400/20 rounded-full blur-xl pointer-events-none"></div>
+
+              <div class="flex items-center justify-between mb-4 relative z-10">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center shadow-inner">
+                    <i class="fa-solid fa-tower-broadcast text-white text-sm"></i>
+                  </div>
+                  <div>
+                    <h2 class="font-bold text-base leading-tight">TelcoPay</h2>
+                    <p class="text-[11px] text-blue-200">ตรวจสอบยอดหนี้ & ประวัติบิลมือถือ</p>
+                  </div>
+                </div>
+
+                <button onclick="switchRole('admin')" class="bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 px-2.5 py-1 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5 transition">
+                  <i class="fa-solid fa-shield-halved text-amber-300"></i>
+                  <span>สำหรับแอดมิน</span>
+                </button>
+              </div>
+
+              <!-- Search Phone Box -->
+              <div class="bg-white/95 backdrop-blur-md p-3.5 rounded-2xl shadow-xl text-slate-800 border border-white/40 relative z-10">
+                <label for="user-phone-input" class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                  <span><i class="fa-solid fa-phone mr-1 text-blue-600"></i> กรอกเบอร์โทรศัพท์เพื่อตรวจสอบยอด</span>
+                  <span class="text-blue-600 text-[10px] font-normal">9-10 หลัก</span>
+                </label>
+
+                <div class="relative flex items-center">
+                  <input
+                    type="tel"
+                    id="user-phone-input"
+                    placeholder="เช่น 081-234-5678"
+                    maxlength="15"
+                    class="w-full bg-slate-100/90 focus:bg-white border-2 border-slate-200 focus:border-blue-500 rounded-xl pl-3.5 pr-24 py-2.5 text-base font-bold tracking-wider text-slate-800 placeholder-slate-400 outline-none transition-all shadow-inner"
+                    oninput="onUserPhoneInput(this)"
+                    onkeydown="if(event.key === 'Enter') handleSearchUserPhone()"
+                  />
+                  <button
+                    id="clear-phone-btn"
+                    type="button"
+                    onclick="clearUserSearch()"
+                    class="hidden absolute right-[76px] w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center text-xs transition"
+                    title="ล้างเบอร์โทร"
+                  >
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                  <button
+                    onclick="handleSearchUserPhone()"
+                    id="search-btn"
+                    type="button"
+                    class="absolute right-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-medium text-xs px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-md shadow-blue-500/30 transition">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>ค้นหา</span>
+                  </button>
+                </div>
+
+                <!-- Quick Test Number Chips -->
+                <div class="mt-2.5 pt-2 border-t border-slate-100">
+                  <p class="text-[10px] text-slate-500 mb-1.5 font-medium flex items-center gap-1">
+                    <i class="fa-solid fa-bolt text-amber-500"></i> คลิกเพื่อทดสอบเบอร์ตัวอย่าง:
+                  </p>
+                  <div class="flex flex-wrap gap-1.5" id="quick-test-chips">
+                    <button type="button" onclick="fillAndSearchPhone('081-234-5678')" class="text-[10.5px] px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+                      081-234-5678 <span class="font-bold">(ค้าง 2 ด.)</span>
+                    </button>
+                    <button type="button" onclick="fillAndSearchPhone('089-876-5432')" class="text-[10.5px] px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition">
+                      089-876-5432 <span class="font-bold">(ค้าง 1 ด.)</span>
+                    </button>
+                    <button type="button" onclick="fillAndSearchPhone('092-345-6789')" class="text-[10.5px] px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+                      092-345-6789 <span class="font-bold">(ไม่ค้าง/0บ.)</span>
+                    </button>
+                    <button type="button" onclick="fillAndSearchPhone('061-999-8877')" class="text-[10.5px] px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition">
+                      061-999-8877 <span class="font-bold">(ระงับ 3 ด.)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- DYNAMIC USER CONTENT AREA -->
+            <div id="user-content-area" class="p-4 space-y-4">
+
+              <!-- INITIAL WELCOME / EMPTY / NOT FOUND STATE -->
+              <div id="user-welcome-state" class="py-8 px-4 text-center">
+                <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-3xl mx-auto flex items-center justify-center text-2xl mb-3 shadow-inner">
+                  <i class="fa-solid fa-mobile-screen-button"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-800">ตรวจสอบยอดค่าใช้จ่ายโทรศัพท์</h3>
+                <p class="text-xs text-slate-500 max-w-xs mx-auto mt-1 leading-relaxed">
+                  กรอกเบอร์โทรศัพท์ด้านบนแล้วกด <strong>ค้นหา</strong> เพื่อดูยอดหนี้ที่ต้องชำระ เดือนที่ค้างจ่าย และประวัติบิลที่จ่ายแล้ว
+                </p>
+              </div>
+
+              <!-- RESULT DETAILS CONTAINER -->
+              <div id="user-result-container" class="space-y-4 hidden">
+
+                <!-- SUBSCRIBER INFO BADGE -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div id="user-avatar" class="w-11 h-11 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 text-white font-bold flex items-center justify-center text-base shadow-md shrink-0">
+                      สช
+                    </div>
+                    <div class="min-w-0">
+                      <h3 id="user-name" class="font-bold text-sm text-slate-800 leading-tight truncate">คุณสมชาย ใจดี</h3>
+                      <p id="user-phone-display" class="text-xs font-semibold text-blue-600 font-mono mt-0.5">081-234-5678</p>
+                      <p id="user-package-name" class="text-[11px] text-slate-500 mt-0.5 truncate">5G Ultra Max Speed 699</p>
+                    </div>
+                  </div>
+
+                  <div class="text-right shrink-0">
+                    <span id="user-status-pill" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ปกติ
+                    </span>
+                    <p class="text-[10px] text-slate-400 mt-1" id="user-cycle-text">รอบบิล: ทุกวันที่ 25</p>
+                  </div>
+                </div>
+
+                <!-- OUTSTANDING DEBT HERO CARD (ยอดหนี้ชำระ + เดือนที่ค้างจ่าย) -->
+                <div id="user-debt-card" class="rounded-3xl p-5 text-white shadow-xl relative overflow-hidden transition-all duration-300">
+                  <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-1.5">
+                      <span class="text-xs font-medium opacity-90 flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> ยอดหนี้ที่ต้องชำระทั้งหมด
+                      </span>
+                      <span id="debt-count-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/20 font-bold backdrop-blur-sm">
+                        ค้างชำระ 2 เดือน
+                      </span>
+                    </div>
+
+                    <div class="flex items-baseline gap-1 my-1.5">
+                      <span class="text-2xl font-light opacity-90">฿</span>
+                      <span id="user-total-debt" class="text-4xl font-extrabold tracking-tight">0.00</span>
+                    </div>
+
+                    <!-- Explicit Unpaid Months Highlight inside Hero Card -->
+                    <div id="debt-overdue-months-box" class="hidden my-2.5 bg-black/20 backdrop-blur-sm rounded-xl p-2.5 border border-white/15">
+                      <div class="text-[10.5px] font-semibold opacity-90 mb-1.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-calendar-xmark text-amber-300"></i>
+                        <span>เดือนที่ค้างจ่าย:</span>
+                      </div>
+                      <div id="debt-overdue-months-chips" class="flex flex-wrap gap-1.5">
+                        <!-- Rendered dynamically -->
+                      </div>
+                    </div>
+
+                    <p id="debt-alert-msg" class="text-xs opacity-95 mb-4 flex items-center gap-1.5">
+                      <i class="fa-solid fa-triangle-exclamation"></i> กรุณาชำระยอดค้าง
+                    </p>
+
+                    <div class="flex gap-2">
+                      <button
+                        id="btn-pay-now"
+                        onclick="openPaymentModal('all')"
+                        class="flex-1 bg-white text-slate-900 font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg active:scale-95 transition hover:bg-slate-50">
+                        <i class="fa-solid fa-qrcode text-blue-600"></i>
+                        <span>ชำระยอดค้างทั้งหมด</span>
+                      </button>
+
+                      <button
+                        onclick="printUserStatement()"
+                        class="bg-white/20 hover:bg-white/30 active:scale-95 text-white px-3.5 py-2.5 rounded-xl text-xs font-semibold backdrop-blur-md transition flex items-center gap-1.5"
+                        title="พิมพ์สรุปยอดและรายการบิล">
+                        <i class="fa-solid fa-print"></i>
+                        <span id="print-summary-label" class="hidden">พิมพ์สรุปยอด</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- MONTHLY BILLING TIMELINE SUMMARY (สรุปสถานะรายเดือน: จ่ายแล้ว vs ค้างจ่าย) -->
+                <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <i class="fa-solid fa-calendar-days text-blue-600"></i> สรุปสถานะบิลรายเดือน
+                    </span>
+                    <div class="flex items-center gap-2 text-[10px]">
+                      <span class="flex items-center gap-1 text-rose-600 font-medium"><span class="w-2 h-2 rounded-full bg-rose-500"></span> ค้างจ่าย</span>
+                      <span class="flex items-center gap-1 text-emerald-600 font-medium"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> จ่ายแล้ว</span>
+                    </div>
+                  </div>
+                  <div id="monthly-timeline-pills" class="flex flex-wrap gap-1.5">
+                    <!-- Rendered dynamically -->
+                  </div>
+                </div>
+
+                <!-- TABS: บิลค้างจ่าย | บิลที่จ่ายแล้ว -->
+                <div id="user-subtabs-bar" class="bg-slate-200/80 p-1 rounded-2xl flex text-xs font-semibold">
+                  <button
+                    id="user-tab-unpaid"
+                    onclick="switchUserSubTab('unpaid')"
+                    class="flex-1 py-2 rounded-xl text-center transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>บิลค้างจ่าย</span>
+                    <span id="tab-unpaid-count" class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] leading-none">0</span>
+                  </button>
+                  <button
+                    id="user-tab-paid"
+                    onclick="switchUserSubTab('paid')"
+                    class="flex-1 py-2 rounded-xl text-center transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>บิลที่จ่ายแล้ว</span>
+                    <span id="tab-paid-count" class="px-1.5 py-0.5 rounded-full bg-slate-300 text-slate-700 text-[10px] leading-none">0</span>
+                  </button>
+                </div>
+
+                <!-- SUB-TAB 1: บิลค้างชำระ -->
+                <div id="subtab-unpaid-content" class="space-y-3">
+                  <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+                    <span class="font-medium">รายการเดือนที่ค้างชำระ</span>
+                    <span class="text-[11px]">เลือกชำระรายเดือนได้</span>
+                  </div>
+                  <div id="unpaid-bills-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- SUB-TAB 2: บิลที่จ่ายแล้ว -->
+                <div id="subtab-paid-content" class="space-y-3 hidden">
+                  <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+                    <span class="font-medium">ประวัติบิลที่ชำระแล้ว</span>
+                    <span id="paid-summary-total" class="text-[11px] font-semibold text-emerald-600"></span>
+                  </div>
+                  <div id="paid-bills-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- PACKAGE DETAILS ACCORDION -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                  <details class="group">
+                    <summary class="flex items-center justify-between cursor-pointer list-none text-xs font-bold text-slate-700">
+                      <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-cube text-blue-500"></i>
+                        <span>รายละเอียดแพ็กเกจปัจจุบัน</span>
+                      </span>
+                      <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
+                    </summary>
+                    <div class="pt-3 mt-2 border-t border-slate-100 text-xs text-slate-600 space-y-2">
+                      <div class="flex justify-between py-1 border-b border-slate-50">
+                        <span>แพ็กเกจหลัก:</span>
+                        <span class="font-semibold text-slate-800" id="pkg-name">-</span>
+                      </div>
+                      <div class="flex justify-between py-1 border-b border-slate-50">
+                        <span>อินเทอร์เน็ตความเร็วสูง:</span>
+                        <span class="font-semibold text-blue-600" id="pkg-data">-</span>
+                      </div>
+                      <div class="flex justify-between py-1 border-b border-slate-50">
+                        <span>โทรฟรีทุกเครือข่าย:</span>
+                        <span class="font-semibold text-slate-800" id="pkg-voice">-</span>
+                      </div>
+                      <div class="flex justify-between py-1">
+                        <span>ค่าบริการส่วนเกิน:</span>
+                        <span class="text-slate-500">โทร 1.50บ./นาที, SMS 3บ./ข้อความ</span>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+
+              </div> <!-- /user-result-container -->
+            </div> <!-- /user-content-area -->
+          </div> <!-- /user-scroll-area -->
+
+          <!-- USER BOTTOM NAVIGATION BAR (Always Pinned) -->
+          <div class="shrink-0 h-16 bg-white/95 backdrop-blur-md border-t border-slate-200/80 flex items-center justify-around px-4 z-20">
+            <button onclick="navUser('search')" id="nav-btn-search" class="flex flex-col items-center text-blue-600 text-xs font-semibold transition">
+              <i class="fa-solid fa-magnifying-glass text-base"></i>
+              <span class="text-[10px] mt-0.5">ตรวจสอบยอด</span>
+            </button>
+            <button onclick="navUser('unpaid')" id="nav-btn-unpaid" class="flex flex-col items-center text-slate-400 hover:text-slate-600 text-xs font-medium transition">
+              <i class="fa-solid fa-file-invoice text-base"></i>
+              <span class="text-[10px] mt-0.5">ค้างจ่าย</span>
+            </button>
+            <button onclick="navUser('paid')" id="nav-btn-paid" class="flex flex-col items-center text-slate-400 hover:text-slate-600 text-xs font-medium transition">
+              <i class="fa-solid fa-receipt text-base"></i>
+              <span class="text-[10px] mt-0.5">บิลที่จ่ายแล้ว</span>
+            </button>
+            <button onclick="switchRole('admin')" class="flex flex-col items-center text-slate-400 hover:text-indigo-600 text-xs font-medium transition">
+              <i class="fa-solid fa-user-gear text-base"></i>
+              <span class="text-[10px] mt-0.5">ผู้ดูแลระบบ</span>
+            </button>
+          </div>
+
+        </div> <!-- /user-view -->
+
+
+        <!-- ============================================== -->
+        <!-- 2. ADMIN INTERFACE (ส่วนของผู้ดูแลระบบ)       -->
+        <!-- ============================================== -->
+        <div id="admin-view" class="flex-1 min-h-0 flex flex-col hidden">
+
+          <!-- ADMIN LOGIN GATE (Displayed until authenticated) -->
+          <div id="admin-login-screen" class="flex-1 overflow-y-auto p-5 flex flex-col justify-center bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950 text-white">
+            <div class="max-w-sm w-full mx-auto bg-white text-slate-800 rounded-3xl p-6 shadow-2xl border border-slate-200">
+              <div class="text-center mb-5">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-slate-800 text-white mx-auto flex items-center justify-center text-2xl shadow-lg mb-3">
+                  <i class="fa-solid fa-user-shield"></i>
+                </div>
+                <h2 class="text-lg font-bold text-slate-800">เข้าสู่ระบบผู้ดูแล (Admin)</h2>
+                <p class="text-xs text-slate-500 mt-1">ส่วนจัดการบิล ออกใบแจ้งหนี้ และข้อมูลลูกค้า</p>
+              </div>
+
+              <form onsubmit="handleAdminLogin(event)" class="space-y-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">ชื่อผู้ใช้ (Username)</label>
+                  <input type="text" id="admin-login-user" value="" placeholder="admin" required autocomplete="username" class="w-full bg-slate-50 border border-slate-200 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-xs font-semibold outline-none" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">รหัสผ่าน / PIN</label>
+                  <div class="relative">
+                    <input type="password" id="admin-login-pass" value="" placeholder="กรอกรหัสผ่าน" required autocomplete="current-password" class="w-full bg-slate-50 border border-slate-200 focus:border-indigo-500 rounded-xl pl-3.5 pr-10 py-2.5 text-xs font-semibold outline-none" />
+                    <button type="button" onclick="toggleAdminPassVisibility()" class="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-xs">
+                      <i id="admin-pass-eye" class="fa-solid fa-eye"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-indigo-500/30 transition">
+                  <i class="fa-solid fa-right-to-bracket"></i>
+                  <span>เข้าสู่ระบบ Admin</span>
+                </button>
+              </form>
+
+              <!-- Demo Credentials Helper -->
+              <div class="mt-4 pt-3.5 border-t border-slate-100 bg-indigo-50/70 rounded-2xl p-3">
+                <div class="flex items-center justify-between text-[11px] text-indigo-900 mb-2">
+                  <span class="font-bold"><i class="fa-solid fa-key mr-1 text-indigo-600"></i> บัญชีทดสอบแอดมิน</span>
+                  <span class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-indigo-200">admin / 1234</span>
+                </div>
+                <button type="button" onclick="quickDemoAdminLogin()" class="w-full py-2 bg-white hover:bg-indigo-100 text-indigo-700 font-semibold rounded-xl text-xs border border-indigo-200 transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-bolt text-amber-500"></i> เข้าสู่ระบบด่วน (Demo Admin)
+                </button>
+              </div>
+
+              <button type="button" onclick="switchRole('user')" class="w-full mt-3 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i> กลับไปหน้าตรวจสอบยอด (User)
+              </button>
+            </div>
+          </div>
+
+          <!-- ADMIN AUTHENTICATED CONSOLE -->
+          <div id="admin-console-body" class="flex-1 min-h-0 flex flex-col hidden">
+
+            <!-- Scrollable Admin Content -->
+            <div class="flex-1 overflow-y-auto pb-6">
+
+              <!-- ADMIN HEADER -->
+              <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-5 pt-4 pb-6 rounded-b-[28px] shadow-lg relative overflow-hidden">
+                <div class="flex items-center justify-between mb-3 relative z-10">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center">
+                      <i class="fa-solid fa-shield-halved text-amber-400 text-sm"></i>
+                    </div>
+                    <div>
+                      <h2 class="font-bold text-base leading-tight">Admin Console</h2>
+                      <p class="text-[10.5px] text-slate-400">จัดการบิล & ข้อมูลเบอร์ลูกค้า</p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="logoutAdmin()" class="bg-white/10 hover:bg-rose-600/80 active:scale-95 border border-white/15 px-2.5 py-1 rounded-full text-[11px] font-medium text-slate-200 hover:text-white flex items-center gap-1 transition" title="ออกจากระบบแอดมิน">
+                      <i class="fa-solid fa-lock text-[10px]"></i>
+                      <span>ล็อกเอาต์</span>
+                    </button>
+                    <button onclick="switchRole('user')" class="bg-blue-600/90 hover:bg-blue-600 active:scale-95 border border-blue-400/40 px-2.5 py-1 rounded-full text-[11px] font-medium text-white flex items-center gap-1 transition">
+                      <i class="fa-solid fa-user"></i>
+                      <span>มุมมอง User</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Admin KPI Pills -->
+                <div class="grid grid-cols-2 gap-2 mt-2">
+                  <div class="bg-white/10 backdrop-blur-md rounded-xl p-2.5 border border-white/10">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[10px] text-slate-300">ยอดค้างชำระรวม</span>
+                      <span id="kpi-unpaid-count" class="text-[9.5px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 font-semibold">0 บิล</span>
+                    </div>
+                    <span id="kpi-total-overdue" class="text-base font-bold text-rose-400 block mt-0.5">฿ 0.00</span>
+                  </div>
+                  <div class="bg-white/10 backdrop-blur-md rounded-xl p-2.5 border border-white/10">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[10px] text-slate-300">ยอดจัดเก็บสำเร็จ</span>
+                      <span id="kpi-paid-count" class="text-[9.5px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-semibold">0 บิล</span>
+                    </div>
+                    <span id="kpi-total-paid" class="text-base font-bold text-emerald-400 block mt-0.5">฿ 0.00</span>
+                  </div>
+                </div>
+
+                <div class="mt-2 flex items-center justify-between text-[10.5px] text-slate-300 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
+                  <span><i class="fa-solid fa-users text-indigo-300 mr-1"></i> ลูกค้าในระบบ: <strong id="kpi-total-subs" class="text-white">0</strong> เบอร์</span>
+                  <span><i class="fa-solid fa-ban text-rose-400 mr-1"></i> ระงับสัญญาณ: <strong id="kpi-suspended-subs" class="text-rose-300">0</strong> เบอร์</span>
+                </div>
+              </div>
+
+              <!-- ADMIN SUB-NAV TABS -->
+              <div class="p-4 pb-0">
+                <div class="bg-slate-200/80 p-1 rounded-2xl flex text-xs font-semibold">
+                  <button id="admin-subtab-bills-btn" onclick="switchAdminTab('bills')" class="flex-1 py-2 rounded-xl text-center transition-all bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1">
+                    <i class="fa-solid fa-file-invoice"></i> จัดการบิล
+                  </button>
+                  <button id="admin-subtab-create-btn" onclick="switchAdminTab('create')" class="flex-1 py-2 rounded-xl text-center transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                    <i class="fa-solid fa-plus-circle"></i> ออกบิลใหม่
+                  </button>
+                  <button id="admin-subtab-users-btn" onclick="switchAdminTab('users')" class="flex-1 py-2 rounded-xl text-center transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1">
+                    <i class="fa-solid fa-users"></i> เบอร์ลูกค้า
+                  </button>
+                </div>
+              </div>
+
+              <!-- ADMIN CONTENT AREA -->
+              <div class="p-4 space-y-4">
+
+                <!-- ADMIN TAB 1: จัดการบิลทั้งหมด -->
+                <div id="admin-tab-bills" class="space-y-3">
+                  <div class="flex items-center gap-2">
+                    <div class="relative flex-1">
+                      <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                      <input
+                        type="text"
+                        id="admin-search-bill"
+                        placeholder="ค้นหาเบอร์ / ชื่อลูกค้า / เดือน / เลขบิล..."
+                        oninput="renderAdminBills()"
+                        class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 shadow-sm"
+                      />
+                    </div>
+                    <select id="admin-filter-status" onchange="renderAdminBills()" class="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 shadow-sm">
+                      <option value="all">สถานะทั้งหมด</option>
+                      <option value="unpaid">ค้างชำระ</option>
+                      <option value="paid">ชำระแล้ว</option>
+                    </select>
+                  </div>
+
+                  <!-- Active phone filter chip -->
+                  <div id="admin-phone-filter-chip" class="hidden flex items-center justify-between bg-indigo-50 border border-indigo-200 text-indigo-800 px-3 py-1.5 rounded-xl text-xs">
+                    <span>กำลังแสดงเฉพาะเบอร์: <strong id="admin-phone-filter-val" class="font-mono"></strong></span>
+                    <button onclick="clearAdminPhoneFilter()" class="text-indigo-600 hover:text-indigo-900 font-bold text-xs flex items-center gap-1">
+                      <i class="fa-solid fa-xmark"></i> ล้างตัวกรอง
+                    </button>
+                  </div>
+
+                  <div id="admin-bills-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- ADMIN TAB 2: ออกบิลใหม่ -->
+                <div id="admin-tab-create" class="space-y-3 hidden">
+                  <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                    <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+                      <i class="fa-solid fa-file-circle-plus text-indigo-600"></i>
+                      <span>สร้างบิลค่าบริการโทรศัพท์</span>
+                    </h3>
+
+                    <form id="create-bill-form" onsubmit="handleCreateBill(event)" class="space-y-3">
+                      <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">เลือกเบอร์โทรศัพท์ลูกค้า *</label>
+                        <select id="newbill-phone" onchange="onNewBillSubscriberSelect(this.value)" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"></select>
+                      </div>
+
+                      <div class="grid grid-cols-2 gap-2">
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-500 mb-1">เดือน *</label>
+                          <select id="newbill-month-name" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500"></select>
+                        </div>
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-500 mb-1">ปี พ.ศ. *</label>
+                          <select id="newbill-year-be" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500"></select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label class="block text-[11px] font-semibold text-slate-500 mb-1">วันครบกำหนดชำระ *</label>
+                        <input type="date" id="newbill-duedate" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500" />
+                      </div>
+
+                      <div class="grid grid-cols-2 gap-2">
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-500 mb-1">ค่าแพ็กเกจ (บาท) *</label>
+                          <input type="number" min="0" step="0.01" id="newbill-base" required oninput="calcNewBillTotal()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500" />
+                        </div>
+                        <div>
+                          <label class="block text-[11px] font-semibold text-slate-500 mb-1">ค่าโทร/เน็ตส่วนเกิน (บาท)</label>
+                          <input type="number" min="0" step="0.01" id="newbill-extra" value="0.00" oninput="calcNewBillTotal()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500" />
+                        </div>
+                      </div>
+
+                      <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs space-y-1">
+                        <div class="flex justify-between text-slate-600">
+                          <span>ยอดก่อนภาษี:</span>
+                          <span id="newbill-subtotal-txt" class="font-semibold text-slate-800">฿ 0.00</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                          <span>ภาษีมูลค่าเพิ่ม (VAT 7%):</span>
+                          <span id="newbill-vat-txt" class="font-semibold text-slate-800">฿ 0.00</span>
+                        </div>
+                        <div class="flex justify-between text-indigo-900 font-bold pt-1 border-t border-indigo-200/60 text-sm">
+                          <span>ยอดสุทธิรวมทั้งสิ้น:</span>
+                          <span id="newbill-total-txt" class="text-indigo-600">฿ 0.00</span>
+                        </div>
+                      </div>
+
+                      <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-indigo-500/20 transition">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>บันทึกและสร้างบิล</span>
+                      </button>
+                    </form>
+                  </div>
+                </div>
+
+                <!-- ADMIN TAB 3: จัดการเบอร์ลูกค้า -->
+                <div id="admin-tab-users" class="space-y-3 hidden">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="relative flex-1">
+                      <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                      <input
+                        type="text"
+                        id="admin-search-sub"
+                        placeholder="ค้นหาชื่อหรือเบอร์ลูกค้า..."
+                        oninput="renderAdminSubscribers()"
+                        class="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 shadow-sm"
+                      />
+                    </div>
+                    <button onclick="openSubscriberModal()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1 shadow-sm shrink-0">
+                      <i class="fa-solid fa-user-plus text-[10px]"></i> เพิ่มเบอร์ใหม่
+                    </button>
+                  </div>
+
+                  <div id="admin-subscribers-list" class="space-y-2.5"></div>
+                </div>
+
+              </div> <!-- /admin content area -->
+            </div> <!-- /admin scroll area -->
+
+            <!-- ADMIN BOTTOM NAVIGATION BAR (Always Pinned) -->
+            <div class="shrink-0 h-16 bg-white/95 backdrop-blur-md border-t border-slate-200/80 flex items-center justify-around px-4 z-20">
+              <button onclick="switchAdminTab('bills')" id="admin-nav-bills" class="flex flex-col items-center text-indigo-600 text-xs font-semibold transition">
+                <i class="fa-solid fa-receipt text-base"></i>
+                <span class="text-[10px] mt-0.5">บิลทั้งหมด</span>
+              </button>
+              <button onclick="switchAdminTab('create')" id="admin-nav-create" class="flex flex-col items-center text-slate-400 hover:text-slate-600 text-xs font-medium transition">
+                <i class="fa-solid fa-plus-circle text-base"></i>
+                <span class="text-[10px] mt-0.5">ออกบิลใหม่</span>
+              </button>
+              <button onclick="switchAdminTab('users')" id="admin-nav-users" class="flex flex-col items-center text-slate-400 hover:text-slate-600 text-xs font-medium transition">
+                <i class="fa-solid fa-users text-base"></i>
+                <span class="text-[10px] mt-0.5">จัดการเบอร์</span>
+              </button>
+              <button onclick="switchRole('user')" class="flex flex-col items-center text-slate-400 hover:text-blue-600 text-xs font-medium transition">
+                <i class="fa-solid fa-arrow-right-from-bracket text-base"></i>
+                <span class="text-[10px] mt-0.5">ฝั่ง User</span>
+              </button>
+            </div>
+
+          </div> <!-- /admin-console-body -->
+
+        </div> <!-- /admin-view -->
+
+      </div> <!-- /app-screen -->
+
+      <!-- BOTTOM PHONE BAR (Desktop Mobile Frame) -->
+      <div id="phone-home-bar" class="hidden md:flex w-full bg-slate-950 h-5 items-center justify-center select-none z-30 shrink-0">
+        <div class="w-32 h-1 bg-slate-600 rounded-full"></div>
+      </div>
+
+    </div> <!-- /phone-frame -->
+  </div> <!-- /device-wrapper -->
+
+
+  <!-- ======================================================== -->
+  <!-- MODAL: ชำระเงิน (SIMULATED PROMPTPAY / BANKING PAYMENT)  -->
+  <!-- ======================================================== -->
+  <div id="payment-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 opacity-0 pointer-events-none transition-all duration-300" onclick="if(event.target === this) closePaymentModal()">
+    <div class="w-full max-w-sm bg-white rounded-t-[32px] sm:rounded-3xl p-5 shadow-2xl transform translate-y-full sm:translate-y-0 transition-transform duration-300 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <i class="fa-solid fa-wallet text-sm"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-sm text-slate-800">ชำระค่าบริการโทรศัพท์</h3>
+            <p class="text-[11px] text-slate-400" id="pay-modal-desc">รอบบิลค้างชำระ</p>
+          </div>
+        </div>
+        <button onclick="closePaymentModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <div class="my-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100 rounded-2xl p-4 text-center">
+        <span class="text-xs text-slate-500 font-medium">ยอดเงินที่ต้องชำระ</span>
+        <div class="flex items-baseline justify-center gap-1 text-blue-700 mt-1">
+          <span class="text-xl font-light">฿</span>
+          <span id="pay-modal-amount" class="text-3xl font-extrabold tracking-tight">0.00</span>
+        </div>
+        <p class="text-[10.5px] text-slate-500 mt-1" id="pay-modal-bills-tag">รวมทั้งหมด 1 บิล</p>
+      </div>
+
+      <div class="space-y-2 mb-4">
+        <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider">ช่องทางการชำระเงิน</label>
+        <label class="flex items-center gap-3 p-3 bg-blue-50/60 border-2 border-blue-500 rounded-xl cursor-pointer">
+          <input type="radio" name="pay-method" value="promptpay" checked class="text-blue-600" onchange="updatePayMethodHighlight()">
+          <div class="w-7 h-7 bg-blue-600 text-white rounded-lg flex items-center justify-center text-xs">
+            <i class="fa-solid fa-qrcode"></i>
+          </div>
+          <div class="flex-1">
+            <div class="text-xs font-bold text-slate-800">Thai QR PromptPay</div>
+            <div class="text-[10px] text-slate-500">สแกนจ่ายได้ทุกแอปธนาคาร ฟรีค่าธรรมเนียม</div>
+          </div>
+        </label>
+
+        <label class="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50">
+          <input type="radio" name="pay-method" value="banking" class="text-blue-600" onchange="updatePayMethodHighlight()">
+          <div class="w-7 h-7 bg-emerald-600 text-white rounded-lg flex items-center justify-center text-xs">
+            <i class="fa-solid fa-building-columns"></i>
+          </div>
+          <div class="flex-1">
+            <div class="text-xs font-bold text-slate-800">Mobile Banking</div>
+            <div class="text-[10px] text-slate-500">K PLUS, SCB EASY, Krungthai NEXT</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center mb-4">
+        <div class="flex items-center justify-center gap-1.5 mb-2">
+          <span class="text-[11px] font-bold text-slate-700 tracking-wider">THAI QR PAYMENT</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">พร้อมเพย์</span>
+        </div>
+        <div class="w-40 h-40 mx-auto bg-white p-3 rounded-xl shadow-sm border border-slate-200 flex flex-col items-center justify-center relative">
+          <svg viewBox="0 0 100 100" class="w-full h-full text-slate-900 fill-current">
+            <rect width="100" height="100" fill="white"/>
+            <path d="M10,10 h25 v25 h-25 z M15,15 v15 h15 v-15 z M19,19 h7 v7 h-7 z"/>
+            <path d="M65,10 h25 v25 h-25 z M70,15 v15 h15 v-15 z M74,19 h7 v7 h-7 z"/>
+            <path d="M10,65 h25 v25 h-25 z M15,70 v15 h15 v-15 z M19,74 h7 v7 h-7 z"/>
+            <rect x="42" y="10" width="6" height="6"/>
+            <rect x="52" y="10" width="6" height="6"/>
+            <rect x="42" y="20" width="6" height="15"/>
+            <rect x="52" y="25" width="8" height="6"/>
+            <rect x="10" y="42" width="10" height="6"/>
+            <rect x="25" y="42" width="6" height="10"/>
+            <rect x="35" y="42" width="15" height="6"/>
+            <rect x="55" y="42" width="8" height="12"/>
+            <rect x="70" y="42" width="20" height="6"/>
+            <rect x="42" y="55" width="10" height="10"/>
+            <rect x="60" y="60" width="8" height="15"/>
+            <rect x="75" y="55" width="15" height="8"/>
+            <rect x="42" y="75" width="20" height="6"/>
+            <rect x="70" y="70" width="10" height="10"/>
+            <rect x="85" y="75" width="6" height="15"/>
+            <rect x="45" y="85" width="10" height="6"/>
+          </svg>
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-xs font-bold border-2 border-white shadow">
+              <i class="fa-solid fa-phone"></i>
+            </div>
+          </div>
+        </div>
+        <p class="text-[10px] text-slate-400 mt-2">เลขอ้างอิง: <span id="pay-ref-no" class="font-mono text-slate-600">TELCO-892147</span></p>
+      </div>
+
+      <button
+        id="btn-confirm-simulated-pay"
+        onclick="executePaymentProcess()"
+        class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 transition">
+        <i class="fa-solid fa-circle-check"></i>
+        <span>ยืนยันจำลองการชำระเงิน (ตัดยอดทันที)</span>
+      </button>
+
+      <p class="text-[10px] text-center text-slate-400 mt-2">
+        * ระบบจำลองการชำระเงินจริง เมื่อกดยืนยันจะตัดยอดหนี้และออกใบเสร็จทันที
+      </p>
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- MODAL: ใบแจ้งหนี้ / ใบเสร็จรับเงิน / สรุปยอดพิมพ์ได้      -->
+  <!-- ======================================================== -->
+  <div id="receipt-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-all duration-300" onclick="if(event.target === this) closeReceiptModal()">
+    <div class="w-full max-w-md bg-white rounded-3xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div id="printable-receipt" class="space-y-4">
+        <div class="text-center pb-3 border-b-2 border-dashed border-slate-200">
+          <div class="w-12 h-12 bg-blue-600 text-white rounded-2xl mx-auto flex items-center justify-center text-xl shadow-md mb-2">
+            <i class="fa-solid fa-tower-cell"></i>
+          </div>
+          <h2 class="text-base font-bold text-slate-800">TelcoPay Telecom Co., Ltd.</h2>
+          <p id="rc-doc-title" class="text-[11px] text-slate-500">ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ</p>
+          <span id="rc-status-tag" class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+            ชำระเงินเรียบร้อยแล้ว
+          </span>
+        </div>
+
+        <!-- Single Bill / Statement Body -->
+        <div id="rc-single-body" class="space-y-4">
+          <div class="grid grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl">
+            <div>
+              <span id="rc-num-label" class="text-[10px] text-slate-400 block">เลขที่ใบเสร็จ:</span>
+              <span id="rc-num" class="font-mono font-bold text-slate-800">-</span>
+            </div>
+            <div>
+              <span id="rc-date-label" class="text-[10px] text-slate-400 block">วันที่ชำระ:</span>
+              <span id="rc-date" class="font-medium text-slate-800">-</span>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-400 block">เบอร์โทรศัพท์:</span>
+              <span id="rc-phone" class="font-mono font-bold text-blue-600">-</span>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-400 block">ชื่อลูกค้า:</span>
+              <span id="rc-name" class="font-medium text-slate-800">-</span>
+            </div>
+            <div class="col-span-2 pt-1 border-t border-slate-200 flex justify-between gap-2">
+              <div>
+                <span class="text-[10px] text-slate-400 block">รอบบิลประจำเดือน:</span>
+                <span id="rc-month" class="font-bold text-slate-800">-</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] text-slate-400 block">รอบการใช้งาน:</span>
+                <span id="rc-period" class="text-[11px] text-slate-600">-</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="text-xs space-y-2">
+            <div class="font-bold text-slate-700 pb-1 border-b border-slate-200">รายการค่าบริการ (Breakdown)</div>
+            <div class="flex justify-between text-slate-600">
+              <span id="rc-item-pkg">ค่าบริการแพ็กเกจหลัก</span>
+              <span id="rc-val-pkg" class="font-medium">฿ 0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>ค่าโทรส่วนเกิน & SMS</span>
+              <span id="rc-val-extra" class="font-medium">฿ 0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>รวมค่าบริการก่อนภาษี</span>
+              <span id="rc-val-subtotal" class="font-medium">฿ 0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
+              <span id="rc-val-vat" class="font-medium">฿ 0.00</span>
+            </div>
+            <div class="flex justify-between text-slate-900 font-extrabold text-sm pt-2 border-t-2 border-slate-300">
+              <span>ยอดสุทธิ (Total)</span>
+              <span id="rc-val-total" class="text-blue-700">฿ 0.00</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-500 pt-1">
+              <span>ช่องทางชำระเงิน:</span>
+              <span id="rc-channel" class="font-medium text-slate-700">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Account Summary Statement Body (used by Print Summary button) -->
+        <div id="rc-statement-body" class="hidden space-y-3 text-xs"></div>
+      </div>
+
+      <div class="flex gap-2 mt-5 pt-3 border-t border-slate-100 no-print">
+        <button onclick="window.print()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-print"></i>
+          <span>พิมพ์เอกสาร / PDF</span>
+        </button>
+        <button onclick="closeReceiptModal()" class="px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-xl text-xs transition">
+          ปิด
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- MODAL: เพิ่ม / แก้ไขข้อมูลเบอร์โทรศัพท์ลูกค้า             -->
+  <!-- ======================================================== -->
+  <div id="sub-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-all duration-300" onclick="if(event.target === this) closeSubscriberModal()">
+    <div class="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+        <h3 id="sub-modal-title" class="font-bold text-sm text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-user-plus text-indigo-600"></i> เพิ่มเบอร์โทรศัพท์ใหม่
+        </h3>
+        <button onclick="closeSubscriberModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <form id="sub-modal-form" onsubmit="handleSaveSubscriber(event)" class="space-y-3">
+        <input type="hidden" id="submodal-mode" value="add" />
+        <input type="hidden" id="submodal-orig-phone" value="" />
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">เบอร์โทรศัพท์ (9-10 หลัก) *</label>
+          <input type="tel" id="addsub-phone" placeholder="08X-XXX-XXXX" required maxlength="15" oninput="formatPhoneInput(this)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">ชื่อ-นามสกุล ลูกค้า *</label>
+          <input type="text" id="addsub-name" placeholder="คุณสมหญิง ใจงาม" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">แพ็กเกจรายเดือน *</label>
+          <select id="addsub-package" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500">
+            <option value="5G Ultra Max Speed 699|699">5G Ultra Max Speed (699 บ./ด.)</option>
+            <option value="5G Smart Super Deal 499|499">5G Smart Super Deal (499 บ./ด.)</option>
+            <option value="5G Unlimited Pro 1199|1199">5G Unlimited Pro (1,199 บ./ด.)</option>
+            <option value="4G Voice & Net Lite 299|299">4G Voice & Net Lite (299 บ./ด.)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">วันตัดรอบบิล</label>
+            <input type="number" id="addsub-cycle" min="1" max="28" value="25" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">สถานะสัญญาณ</label>
+            <select id="addsub-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500">
+              <option value="active">ปกติ (Active)</option>
+              <option value="warning">เตือนค้างชำระ (Warning)</option>
+              <option value="suspended">ระงับสัญญาณ (Suspended)</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-md shadow-indigo-600/30">
+          <i class="fa-solid fa-check"></i> <span id="sub-modal-submit-txt">บันทึกข้อมูล</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- MODAL: แก้ไขบิลค่าบริการ (EDIT BILL - ADMIN)            -->
+  <!-- ======================================================== -->
+  <div id="edit-bill-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-all duration-300" onclick="if(event.target === this) closeEditBillModal()">
+    <div class="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+        <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-pen-to-square text-indigo-600"></i> แก้ไขรายละเอียดบิล
+        </h3>
+        <button onclick="closeEditBillModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleSaveEditBill(event)" class="space-y-3">
+        <input type="hidden" id="editbill-id" />
+        <div class="bg-slate-50 rounded-xl p-2.5 text-xs flex justify-between items-center">
+          <span class="text-slate-500">เบอร์โทร:</span>
+          <span id="editbill-phone-txt" class="font-mono font-bold text-indigo-600">-</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">รอบบิลเดือน *</label>
+            <input type="text" id="editbill-month" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">วันครบกำหนดชำระ *</label>
+            <input type="date" id="editbill-duedate" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">ค่าแพ็กเกจ (บาท) *</label>
+            <input type="number" min="0" step="0.01" id="editbill-base" required oninput="calcEditBillPreview()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">ค่าส่วนเกิน (บาท)</label>
+            <input type="number" min="0" step="0.01" id="editbill-extra" required oninput="calcEditBillPreview()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">สถานะการชำระ</label>
+          <select id="editbill-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500">
+            <option value="unpaid">ค้างชำระ (Unpaid)</option>
+            <option value="paid">ชำระแล้ว (Paid)</option>
+          </select>
+        </div>
+
+        <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-2.5 text-xs flex justify-between font-bold text-indigo-900">
+          <span>ยอดสุทธิ (รวม VAT 7%):</span>
+          <span id="editbill-total-preview" class="text-indigo-600">฿ 0.00</span>
+        </div>
+
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition shadow-md">
+          <i class="fa-solid fa-floppy-disk"></i> บันทึกการแก้ไข
+        </button>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- MODAL: ยืนยันการทำรายการ (CUSTOM CONFIRM DIALOG)         -->
+  <!-- ======================================================== -->
+  <div id="confirm-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-[60] flex items-center justify-center p-4 opacity-0 pointer-events-none transition-all duration-200" onclick="if(event.target === this) closeConfirmModal()">
+    <div class="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl text-center">
+      <div id="confirm-icon-wrap" class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 mx-auto flex items-center justify-center text-xl mb-3">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+      <h3 id="confirm-title" class="font-bold text-sm text-slate-800 mb-1">ยืนยันการทำรายการ</h3>
+      <p id="confirm-message" class="text-xs text-slate-500 mb-4 leading-relaxed">คุณต้องการดำเนินการต่อหรือไม่?</p>
+      <div class="flex gap-2">
+        <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition">
+          ยกเลิก
+        </button>
+        <button type="button" id="confirm-ok-btn" onclick="runConfirmCallback()" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition shadow-md">
+          ยืนยัน
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- TOAST NOTIFICATION CONTAINER                             -->
+  <!-- ======================================================== -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold opacity-0 pointer-events-none transition-all duration-300 border border-slate-700">
+    <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toast-msg">แจ้งเตือน</span>
+  </div>
+
+
+  <!-- ======================================================== -->
+  <!-- JAVASCRIPT APPLICATION LOGIC                             -->
+  <!-- ======================================================== -->
+  <script>
+    const STORAGE_KEY_SUBS = 'telcopay_v2_subscribers';
+    const STORAGE_KEY_BILLS = 'telcopay_v2_bills';
+    const STORAGE_KEY_ADMIN_AUTH = 'telcopay_v2_admin_auth';
+
+    const THAI_MONTHS_FULL = [
+      'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+      'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+    ];
+    const THAI_MONTHS_SHORT = [
+      'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+      'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+    ];
+
+    const PACKAGE_INFO = {
+      '5G Ultra Max Speed 699': { data: '50 GB ความเร็วเต็มสปีด (ใช้ไป 32.4 GB)', voice: '300 นาทีทุกเครือข่าย (ใช้ไป 185 นาที)' },
+      '5G Smart Super Deal 499': { data: '30 GB ความเร็ว 5G (ใช้ไป 18.2 GB)', voice: '200 นาทีทุกเครือข่าย (ใช้ไป 110 นาที)' },
+      '5G Unlimited Pro 1199': { data: 'ไม่จำกัดความเร็วสูงสุด 5G Unlimited', voice: '600 นาทีทุกเครือข่าย (ใช้ไป 240 นาที)' },
+      '4G Voice & Net Lite 299': { data: '15 GB ความเร็ว 4G (ใช้ไป 9.5 GB)', voice: '150 นาทีทุกเครือข่าย (ใช้ไป 72 นาที)' }
+    };
+
+    const DEFAULT_SUBSCRIBERS = [
+      {
+        phone: "081-234-5678",
+        name: "คุณสมชาย ใจดี",
+        packageName: "5G Ultra Max Speed 699",
+        basePrice: 699,
+        billCycleDay: 25,
+        status: "warning",
+        avatar: "สช"
+      },
+      {
+        phone: "089-876-5432",
+        name: "คุณวิภาดา รักเรียน",
+        packageName: "5G Smart Super Deal 499",
+        basePrice: 499,
+        billCycleDay: 20,
+        status: "active",
+        avatar: "วภ"
+      },
+      {
+        phone: "092-345-6789",
+        name: "คุณกิตติศักดิ์ มั่งมี",
+        packageName: "5G Unlimited Pro 1199",
+        basePrice: 1199,
+        billCycleDay: 15,
+        status: "active",
+        avatar: "กต"
+      },
+      {
+        phone: "061-999-8877",
+        name: "คุณนันทพร เจริญสุข",
+        packageName: "5G Ultra Max Speed 699",
+        basePrice: 699,
+        billCycleDay: 10,
+        status: "suspended",
+        avatar: "นท"
+      }
+    ];
+
+    const DEFAULT_BILLS = [
+      // 081-234-5678 (ค้างจ่าย 2 เดือน: พ.ย. 2569, ต.ค. 2569 | จ่ายแล้ว 4 เดือน)
+      {
+        id: "INV-256911-0812345678",
+        phone: "081-234-5678",
+        month: "พฤศจิกายน 2569",
+        period: "26 ต.ค. 69 - 25 พ.ย. 69",
+        dueDate: "2026-12-10",
+        baseAmount: 699.00,
+        extraAmount: 65.00,
+        subtotal: 764.00,
+        vat: 53.48,
+        total: 817.48,
+        status: "unpaid",
+        paidDate: null,
+        paymentMethod: null,
+        receiptNo: null
+      },
+      {
+        id: "INV-256910-0812345678",
+        phone: "081-234-5678",
+        month: "ตุลาคม 2569",
+        period: "26 ก.ย. 69 - 25 ต.ค. 69",
+        dueDate: "2026-11-10",
+        baseAmount: 699.00,
+        extraAmount: 65.00,
+        subtotal: 764.00,
+        vat: 53.48,
+        total: 817.48,
+        status: "unpaid",
+        paidDate: null,
+        paymentMethod: null,
+        receiptNo: null
+      },
+      {
+        id: "INV-256909-0812345678",
+        phone: "081-234-5678",
+        month: "กันยายน 2569",
+        period: "26 ส.ค. 69 - 25 ก.ย. 69",
+        dueDate: "2026-10-10",
+        baseAmount: 699.00,
+        extraAmount: 30.00,
+        subtotal: 729.00,
+        vat: 51.03,
+        total: 780.03,
+        status: "paid",
+        paidDate: "05 ต.ค. 2569 11:20 น.",
+        paymentMethod: "Thai QR PromptPay",
+        receiptNo: "RC-256909-0812"
+      },
+      {
+        id: "INV-256908-0812345678",
+        phone: "081-234-5678",
+        month: "สิงหาคม 2569",
+        period: "26 ก.ค. 69 - 25 ส.ค. 69",
+        dueDate: "2026-09-10",
+        baseAmount: 699.00,
+        extraAmount: 0.00,
+        subtotal: 699.00,
+        vat: 48.93,
+        total: 747.93,
+        status: "paid",
+        paidDate: "08 ก.ย. 2569 16:45 น.",
+        paymentMethod: "Mobile Banking (K PLUS)",
+        receiptNo: "RC-256908-0744"
+      },
+      {
+        id: "INV-256907-0812345678",
+        phone: "081-234-5678",
+        month: "กรกฎาคม 2569",
+        period: "26 มิ.ย. 69 - 25 ก.ค. 69",
+        dueDate: "2026-08-10",
+        baseAmount: 699.00,
+        extraAmount: 45.00,
+        subtotal: 744.00,
+        vat: 52.08,
+        total: 796.08,
+        status: "paid",
+        paidDate: "07 ส.ค. 2569 09:15 น.",
+        paymentMethod: "Thai QR PromptPay",
+        receiptNo: "RC-256907-0619"
+      },
+      {
+        id: "INV-256906-0812345678",
+        phone: "081-234-5678",
+        month: "มิถุนายน 2569",
+        period: "26 พ.ค. 69 - 25 มิ.ย. 69",
+        dueDate: "2026-07-10",
+        baseAmount: 699.00,
+        extraAmount: 0.00,
+        subtotal: 699.00,
+        vat: 48.93,
+        total: 747.93,
+        status: "paid",
+        paidDate: "06 ก.ค. 2569 19:30 น.",
+        paymentMethod: "บัตรเครดิต Visa",
+        receiptNo: "RC-256906-0501"
+      },
+
+      // 089-876-5432 (ค้าง 1 เดือน | จ่ายแล้ว 2 เดือน)
+      {
+        id: "INV-256911-0898765432",
+        phone: "089-876-5432",
+        month: "พฤศจิกายน 2569",
+        period: "21 ต.ค. 69 - 20 พ.ย. 69",
+        dueDate: "2026-12-05",
+        baseAmount: 499.00,
+        extraAmount: 20.00,
+        subtotal: 519.00,
+        vat: 36.33,
+        total: 555.33,
+        status: "unpaid",
+        paidDate: null,
+        paymentMethod: null,
+        receiptNo: null
+      },
+      {
+        id: "INV-256910-0898765432",
+        phone: "089-876-5432",
+        month: "ตุลาคม 2569",
+        period: "21 ก.ย. 69 - 20 ต.ค. 69",
+        dueDate: "2026-11-05",
+        baseAmount: 499.00,
+        extraAmount: 0.00,
+        subtotal: 499.00,
+        vat: 34.93,
+        total: 533.93,
+        status: "paid",
+        paidDate: "02 พ.ย. 2569 13:10 น.",
+        paymentMethod: "Thai QR PromptPay",
+        receiptNo: "RC-256910-0982"
+      },
+      {
+        id: "INV-256909-0898765432",
+        phone: "089-876-5432",
+        month: "กันยายน 2569",
+        period: "21 ส.ค. 69 - 20 ก.ย. 69",
+        dueDate: "2026-10-05",
+        baseAmount: 499.00,
+        extraAmount: 15.00,
+        subtotal: 514.00,
+        vat: 35.98,
+        total: 549.98,
+        status: "paid",
+        paidDate: "03 ต.ค. 2569 15:40 น.",
+        paymentMethod: "Mobile Banking (SCB)",
+        receiptNo: "RC-256909-0841"
+      },
+
+      // 092-345-6789 (0 ค้าง | จ่ายครบแล้ว 3 เดือน)
+      {
+        id: "INV-256911-0923456789",
+        phone: "092-345-6789",
+        month: "พฤศจิกายน 2569",
+        period: "16 ต.ค. 69 - 15 พ.ย. 69",
+        dueDate: "2026-11-30",
+        baseAmount: 1199.00,
+        extraAmount: 0.00,
+        subtotal: 1199.00,
+        vat: 83.93,
+        total: 1282.93,
+        status: "paid",
+        paidDate: "28 พ.ย. 2569 10:05 น.",
+        paymentMethod: "Thai QR PromptPay",
+        receiptNo: "RC-256911-1102"
+      },
+      {
+        id: "INV-256910-0923456789",
+        phone: "092-345-6789",
+        month: "ตุลาคม 2569",
+        period: "16 ก.ย. 69 - 15 ต.ค. 69",
+        dueDate: "2026-10-31",
+        baseAmount: 1199.00,
+        extraAmount: 0.00,
+        subtotal: 1199.00,
+        vat: 83.93,
+        total: 1282.93,
+        status: "paid",
+        paidDate: "26 ต.ค. 2569 14:18 น.",
+        paymentMethod: "Thai QR PromptPay",
+        receiptNo: "RC-256910-1090"
+      },
+      {
+        id: "INV-256909-0923456789",
+        phone: "092-345-6789",
+        month: "กันยายน 2569",
+        period: "16 ส.ค. 69 - 15 ก.ย. 69",
+        dueDate: "2026-09-30",
+        baseAmount: 1199.00,
+        extraAmount: 0.00,
+        subtotal: 1199.00,
+        vat: 83.93,
+        total: 1282.93,
+        status: "paid",
+        paidDate: "27 ก.ย. 2569 09:30 น.",
+        paymentMethod: "Mobile Banking (K PLUS)",
+        receiptNo: "RC-256909-1015"
+      },
+
+      // 061-999-8877 (ค้าง 3 เดือน ระงับสัญญาณ | จ่ายแล้ว 1 เดือน)
+      {
+        id: "INV-256911-0619998877",
+        phone: "061-999-8877",
+        month: "พฤศจิกายน 2569",
+        period: "11 ต.ค. 69 - 10 พ.ย. 69",
+        dueDate: "2026-11-25",
+        baseAmount: 699.00,
+        extraAmount: 110.00,
+        subtotal: 809.00,
+        vat: 56.63,
+        total: 865.63,
+        status: "unpaid",
+        paidDate: null,
+        paymentMethod: null,
+        receiptNo: null
+      },
+      {
+        id: "INV-256910-0619998877",
+        phone: "061-999-8877",
+        month: "ตุลาคม 2569",
+        period: "11 ก.ย. 69 - 10 ต.ค. 69",
+        dueDate: "2026-10-25",
+        baseAmount: 699.00,
+        extraAmount: 85.00,
+        subtotal: 784.00,
+        vat: 54.88,
+        total: 838.88,
+        status: "unpaid",
+        paidDate: null,
+        paymentMethod: null,
+        receiptNo: null
+      },
+      {
+        id: "INV-256909-0619998877",
+        phone: "061-999-8877",
+        month: "กันยายน 2569",
+        period: "11 ส.ค. 69 - 10 ก.ย. 69",
+        dueDate: "2026-09-25",
+        baseAmount: 699.00,
+        extraAmount: 140.00,
+        subtotal: 839.00,
+        vat: 58.73,
+        total: 897.73,
+        status: "unpaid",
+        paidDate: null,
+        paymentMethod: null,
+        receiptNo: null
+      },
+      {
+        id: "INV-256908-0619998877",
+        phone: "061-999-8877",
+        month: "สิงหาคม 2569",
+        period: "11 ก.ค. 69 - 10 ส.ค. 69",
+        dueDate: "2026-08-25",
+        baseAmount: 699.00,
+        extraAmount: 0.00,
+        subtotal: 699.00,
+        vat: 48.93,
+        total: 747.93,
+        status: "paid",
+        paidDate: "20 ส.ค. 2569 12:15 น.",
+        paymentMethod: "Thai QR PromptPay",
+        receiptNo: "RC-256908-0412"
+      }
+    ];
+
+    // ----------------------------------------------------
+    // GLOBAL APPLICATION STATE
+    // ----------------------------------------------------
+    let currentRole = 'user';
+    let currentUserSubTab = 'unpaid';
+    let currentSearchedPhone = null;
+    let pendingPaymentTarget = null;
+    let isAdminAuthenticated = sessionStorage.getItem(STORAGE_KEY_ADMIN_AUTH) === '1';
+    let adminPhoneFilter = null;
+    let confirmCallback = null;
+    let toastTimer = null;
+
+    // ----------------------------------------------------
+    // STORAGE HELPERS
+    // ----------------------------------------------------
+    function getSubscribers() {
+      try {
+        const data = localStorage.getItem(STORAGE_KEY_SUBS);
+        return data ? JSON.parse(data) : JSON.parse(JSON.stringify(DEFAULT_SUBSCRIBERS));
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_SUBSCRIBERS));
+      }
+    }
+
+    function saveSubscribers(subs) {
+      localStorage.setItem(STORAGE_KEY_SUBS, JSON.stringify(subs));
+    }
+
+    function getBills() {
+      try {
+        const data = localStorage.getItem(STORAGE_KEY_BILLS);
+        return data ? JSON.parse(data) : JSON.parse(JSON.stringify(DEFAULT_BILLS));
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_BILLS));
+      }
+    }
+
+    function saveBills(bills) {
+      localStorage.setItem(STORAGE_KEY_BILLS, JSON.stringify(bills));
+    }
+
+    function initStorage() {
+      if (!localStorage.getItem(STORAGE_KEY_SUBS)) {
+        saveSubscribers(DEFAULT_SUBSCRIBERS);
+      }
+      if (!localStorage.getItem(STORAGE_KEY_BILLS)) {
+        saveBills(DEFAULT_BILLS);
+      }
+    }
+
+    function confirmResetDemoData() {
+      openConfirmModal(
+        'รีเซ็ตข้อมูลตัวอย่าง',
+        'ต้องการคืนค่าข้อมูลลูกค้าและบิลทั้งหมดกลับสู่ค่าเริ่มต้นหรือไม่?',
+        () => {
+          saveSubscribers(DEFAULT_SUBSCRIBERS);
+          saveBills(DEFAULT_BILLS);
+          adminPhoneFilter = null;
+          showToast('รีเซ็ตข้อมูลตัวอย่างเรียบร้อยแล้ว!', 'success');
+          if (currentSearchedPhone) {
+            renderUserView(currentSearchedPhone);
+          }
+          if (currentRole === 'admin' && isAdminAuthenticated) {
+            renderAdminDashboard();
+          }
+        },
+        'รีเซ็ตข้อมูล',
+        'amber'
+      );
+    }
+
+    // ----------------------------------------------------
+    // FORMATTING & DATE HELPERS
+    // ----------------------------------------------------
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatCurrency(num) {
+      return Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function cleanPhone(str) {
+      let digits = (str || '').replace(/\D/g, '');
+      if (digits.startsWith('66') && digits.length === 11) {
+        digits = '0' + digits.slice(2);
+      }
+      return digits;
+    }
+
+    function formatPhoneStr(str) {
+      const cleaned = cleanPhone(str);
+      if (cleaned.length <= 3) return cleaned;
+      if (cleaned.length === 9 && cleaned.startsWith('02')) {
+        return cleaned.slice(0, 2) + '-' + cleaned.slice(2, 5) + '-' + cleaned.slice(5, 9);
+      }
+      if (cleaned.length <= 6) return cleaned.slice(0, 3) + '-' + cleaned.slice(3);
+      return cleaned.slice(0, 3) + '-' + cleaned.slice(3, 6) + '-' + cleaned.slice(6, 10);
+    }
+
+    function formatPhoneInput(input) {
+      const formatted = formatPhoneStr(input.value);
+      input.value = formatted;
+    }
+
+    function formatThaiDateTime(dateObj = new Date()) {
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      const m = THAI_MONTHS_SHORT[dateObj.getMonth()];
+      const yBE = dateObj.getFullYear() + 543;
+      const hh = String(dateObj.getHours()).padStart(2, '0');
+      const mm = String(dateObj.getMinutes()).padStart(2, '0');
+      return `${d} ${m} ${yBE} ${hh}:${mm} น.`;
+    }
+
+    function formatThaiDateOnly(isoDateStr) {
+      if (!isoDateStr) return '-';
+      const parts = isoDateStr.split('-');
+      if (parts.length !== 3) return isoDateStr;
+      const y = parseInt(parts[0], 10);
+      const mIdx = parseInt(parts[1], 10) - 1;
+      const d = parseInt(parts[2], 10);
+      if (isNaN(y) || isNaN(mIdx) || isNaN(d) || !THAI_MONTHS_SHORT[mIdx]) return isoDateStr;
+      return `${d} ${THAI_MONTHS_SHORT[mIdx]} ${y + 543}`;
+    }
+
+    function getDueDiffDays(isoDateStr) {
+      if (!isoDateStr) return 0;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const due = new Date(isoDateStr + 'T00:00:00');
+      if (isNaN(due.getTime())) return 0;
+      return Math.round((today.getTime() - due.getTime()) / 86400000);
+    }
+
+    function parseThaiMonthSortKey(monthStr) {
+      if (!monthStr) return 0;
+      const parts = monthStr.trim().split(/\s+/);
+      const mIdx = THAI_MONTHS_FULL.indexOf(parts[0]);
+      const yr = parseInt(parts[1], 10) || 2569;
+      return yr * 100 + (mIdx >= 0 ? mIdx + 1 : 0);
+    }
+
+    function shortenThaiMonth(monthStr) {
+      if (!monthStr) return '';
+      const parts = monthStr.trim().split(/\s+/);
+      const mIdx = THAI_MONTHS_FULL.indexOf(parts[0]);
+      const shortM = mIdx >= 0 ? THAI_MONTHS_SHORT[mIdx] : parts[0];
+      const shortY = parts[1] ? String(parts[1]).slice(-2) : '';
+      return shortY ? `${shortM} ${shortY}` : shortM;
+    }
+
+    function showToast(msg, type = 'info') {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-msg');
+      const toastIcon = document.getElementById('toast-icon');
+
+      toastMsg.textContent = msg;
+      if (type === 'success') {
+        toastIcon.className = 'fa-solid fa-circle-check text-emerald-400';
+      } else if (type === 'error') {
+        toastIcon.className = 'fa-solid fa-circle-exclamation text-rose-400';
+      } else {
+        toastIcon.className = 'fa-solid fa-circle-info text-blue-400';
+      }
+
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+      }, 3000);
+    }
+
+    // ----------------------------------------------------
+    // CUSTOM CONFIRMATION MODAL
+    // ----------------------------------------------------
+    function openConfirmModal(title, message, onConfirm, confirmText = 'ยืนยัน', color = 'rose') {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      const okBtn = document.getElementById('confirm-ok-btn');
+      const iconWrap = document.getElementById('confirm-icon-wrap');
+
+      okBtn.textContent = confirmText;
+      if (color === 'amber') {
+        okBtn.className = 'flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs transition shadow-md';
+        iconWrap.className = 'w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 mx-auto flex items-center justify-center text-xl mb-3';
+      } else if (color === 'indigo') {
+        okBtn.className = 'flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition shadow-md';
+        iconWrap.className = 'w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 mx-auto flex items-center justify-center text-xl mb-3';
+      } else {
+        okBtn.className = 'flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition shadow-md';
+        iconWrap.className = 'w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 mx-auto flex items-center justify-center text-xl mb-3';
+      }
+
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('opacity-0', 'pointer-events-none');
+      confirmCallback = null;
+    }
+
+    function runConfirmCallback() {
+      const cb = confirmCallback;
+      closeConfirmModal();
+      if (typeof cb === 'function') cb();
+    }
+
+    // ----------------------------------------------------
+    // ROLE SWITCHING & ADMIN AUTHENTICATION
+    // ----------------------------------------------------
+    function updateHeaderRoleUI() {
+      const btnUser = document.getElementById('btn-switch-user');
+      const btnAdmin = document.getElementById('btn-switch-admin');
+      const adminIcon = document.getElementById('header-admin-icon');
+
+      adminIcon.className = isAdminAuthenticated
+        ? 'fa-solid fa-user-shield text-[11px]'
+        : 'fa-solid fa-lock text-[11px]';
+
+      if (currentRole === 'user') {
+        btnUser.className = 'px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 bg-blue-600 text-white shadow-md';
+        btnAdmin.className = 'px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 text-slate-400 hover:text-white';
+      } else {
+        btnAdmin.className = 'px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 bg-indigo-600 text-white shadow-md';
+        btnUser.className = 'px-2.5 md:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 text-slate-400 hover:text-white';
+      }
+    }
+
+    function switchRole(role) {
+      currentRole = role;
+      const userView = document.getElementById('user-view');
+      const adminView = document.getElementById('admin-view');
+      const loginScreen = document.getElementById('admin-login-screen');
+      const consoleBody = document.getElementById('admin-console-body');
+
+      if (role === 'user') {
+        userView.classList.remove('hidden');
+        adminView.classList.add('hidden');
+        if (currentSearchedPhone) {
+          renderUserView(currentSearchedPhone);
+        }
+      } else {
+        userView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        if (isAdminAuthenticated) {
+          loginScreen.classList.add('hidden');
+          consoleBody.classList.remove('hidden');
+          renderAdminDashboard();
+        } else {
+          loginScreen.classList.remove('hidden');
+          consoleBody.classList.add('hidden');
+          setTimeout(() => document.getElementById('admin-login-user').focus(), 50);
+        }
+      }
+      updateHeaderRoleUI();
+    }
+
+    function toggleAdminPassVisibility() {
+      const inp = document.getElementById('admin-login-pass');
+      const eye = document.getElementById('admin-pass-eye');
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        eye.className = 'fa-solid fa-eye-slash';
+      } else {
+        inp.type = 'password';
+        eye.className = 'fa-solid fa-eye';
+      }
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const user = (document.getElementById('admin-login-user').value || '').trim().toLowerCase();
+      const pass = (document.getElementById('admin-login-pass').value || '').trim();
+
+      if (user === 'admin' && (pass === '1234' || pass === 'admin1234')) {
+        isAdminAuthenticated = true;
+        sessionStorage.setItem(STORAGE_KEY_ADMIN_AUTH, '1');
+        document.getElementById('admin-login-pass').value = '';
+        showToast('เข้าสู่ระบบ Admin สำเร็จ!', 'success');
+        switchRole('admin');
+      } else {
+        showToast('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (ทดสอบ: admin / 1234)', 'error');
+      }
+    }
+
+    function quickDemoAdminLogin() {
+      document.getElementById('admin-login-user').value = 'admin';
+      document.getElementById('admin-login-pass').value = '1234';
+      isAdminAuthenticated = true;
+      sessionStorage.setItem(STORAGE_KEY_ADMIN_AUTH, '1');
+      showToast('เข้าสู่ระบบ Admin สำเร็จ!', 'success');
+      switchRole('admin');
+    }
+
+    function logoutAdmin() {
+      isAdminAuthenticated = false;
+      sessionStorage.removeItem(STORAGE_KEY_ADMIN_AUTH);
+      showToast('ออกจากระบบ Admin แล้ว', 'info');
+      switchRole('admin');
+    }
+
+    // ----------------------------------------------------
+    // VIEWPORT FRAME TOGGLING (Mobile Mockup <-> Full Screen)
+    // ----------------------------------------------------
+    let isFullScreen = false;
+    function toggleViewMode() {
+      isFullScreen = !isFullScreen;
+      const wrapper = document.getElementById('device-wrapper');
+      const frame = document.getElementById('phone-frame');
+      const notch = document.getElementById('phone-notch');
+      const homeBar = document.getElementById('phone-home-bar');
+      const modeText = document.getElementById('view-mode-text');
+      const modeIcon = document.getElementById('view-mode-icon');
+
+      if (isFullScreen) {
+        wrapper.classList.remove('max-w-[440px]');
+        wrapper.classList.add('max-w-5xl');
+        frame.classList.remove('md:rounded-[44px]', 'md:border-[8px]', 'md:shadow-phone');
+        frame.classList.add('md:rounded-2xl', 'md:border', 'md:border-slate-700', 'md:shadow-2xl');
+        notch.classList.remove('md:flex');
+        homeBar.classList.remove('md:flex');
+        modeText.textContent = 'จอมือถือ';
+        modeIcon.className = 'fa-solid fa-mobile-screen';
+      } else {
+        wrapper.classList.add('max-w-[440px]');
+        wrapper.classList.remove('max-w-5xl');
+        frame.classList.add('md:rounded-[44px]', 'md:border-[8px]', 'md:shadow-phone');
+        frame.classList.remove('md:rounded-2xl', 'md:border', 'md:border-slate-700', 'md:shadow-2xl');
+        notch.classList.add('md:flex');
+        homeBar.classList.add('md:flex');
+        modeText.textContent = 'เต็มหน้าจอ';
+        modeIcon.className = 'fa-solid fa-expand';
+      }
+    }
+
+    // ----------------------------------------------------
+    // USER VIEW LOGIC
+    // ----------------------------------------------------
+    function onUserPhoneInput(input) {
+      formatPhoneInput(input);
+      const clearBtn = document.getElementById('clear-phone-btn');
+      if (input.value.trim().length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    function clearUserSearch() {
+      const input = document.getElementById('user-phone-input');
+      input.value = '';
+      document.getElementById('clear-phone-btn').classList.add('hidden');
+      currentSearchedPhone = null;
+      document.getElementById('user-result-container').classList.add('hidden');
+      const welcome = document.getElementById('user-welcome-state');
+      welcome.classList.remove('hidden');
+      welcome.innerHTML = `
+        <div class="py-8 px-4 text-center">
+          <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-3xl mx-auto flex items-center justify-center text-2xl mb-3 shadow-inner">
+            <i class="fa-solid fa-mobile-screen-button"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800">ตรวจสอบยอดค่าใช้จ่ายโทรศัพท์</h3>
+          <p class="text-xs text-slate-500 max-w-xs mx-auto mt-1 leading-relaxed">
+            กรอกเบอร์โทรศัพท์ด้านบนแล้วกด <strong>ค้นหา</strong> เพื่อดูยอดหนี้ที่ต้องชำระ เดือนที่ค้างจ่าย และประวัติบิลที่จ่ายแล้ว
+          </p>
+        </div>
+      `;
+      updateUserBottomNavHighlight('search');
+      input.focus();
+    }
+
+    function fillAndSearchPhone(phone) {
+      const input = document.getElementById('user-phone-input');
+      input.value = formatPhoneStr(phone);
+      document.getElementById('clear-phone-btn').classList.remove('hidden');
+      handleSearchUserPhone();
+    }
+
+    function handleSearchUserPhone() {
+      const input = document.getElementById('user-phone-input');
+      const digits = cleanPhone(input.value);
+      const phone = formatPhoneStr(digits);
+
+      if (digits.length < 9 || digits.length > 10) {
+        showToast('กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (9-10 หลัก)', 'error');
+        input.focus();
+        return;
+      }
+
+      input.value = phone;
+      document.getElementById('clear-phone-btn').classList.remove('hidden');
+      const isNewSearch = cleanPhone(currentSearchedPhone) !== digits;
+      currentSearchedPhone = phone;
+      renderUserView(phone, isNewSearch);
+    }
+
+    function renderUserView(phone, isNewSearch = false) {
+      const subscribers = getSubscribers();
+      const bills = getBills();
+
+      const subscriber = subscribers.find(s => cleanPhone(s.phone) === cleanPhone(phone));
+      const userWelcomeState = document.getElementById('user-welcome-state');
+      const userResultContainer = document.getElementById('user-result-container');
+
+      if (!subscriber) {
+        userWelcomeState.classList.remove('hidden');
+        userResultContainer.classList.add('hidden');
+        userWelcomeState.innerHTML = `
+          <div class="py-8 px-4 text-center">
+            <div class="w-16 h-16 bg-rose-100 text-rose-600 rounded-3xl mx-auto flex items-center justify-center text-2xl mb-3">
+              <i class="fa-solid fa-phone-slash"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-800">ไม่พบข้อมูลเบอร์โทรศัพท์นี้</h3>
+            <p class="text-xs text-slate-500 max-w-xs mx-auto mt-1 leading-relaxed">
+              ไม่พบหมายเลข <strong>${escapeHtml(phone)}</strong> ในระบบ กรุณาตรวจสอบเบอร์อีกครั้ง หรือเลือกเบอร์ทดสอบด้านบน (หรือเพิ่มเบอร์ใหม่ในโหมด Admin)
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      userWelcomeState.classList.add('hidden');
+      userResultContainer.classList.remove('hidden');
+
+      // Update Subscriber Info
+      document.getElementById('user-name').textContent = subscriber.name;
+      document.getElementById('user-phone-display').textContent = subscriber.phone;
+      document.getElementById('user-package-name').textContent = subscriber.packageName;
+      document.getElementById('user-avatar').textContent = subscriber.avatar || subscriber.name.slice(0, 2);
+      document.getElementById('user-cycle-text').textContent = `รอบบิล: ทุกวันที่ ${subscriber.billCycleDay || 25}`;
+      document.getElementById('pkg-name').textContent = subscriber.packageName;
+
+      const pkgSpec = PACKAGE_INFO[subscriber.packageName] || {
+        data: 'อินเทอร์เน็ตความเร็วสูงตามแพ็กเกจ',
+        voice: 'โทรทุกเครือข่ายตามแพ็กเกจ'
+      };
+      document.getElementById('pkg-data').textContent = pkgSpec.data;
+      document.getElementById('pkg-voice').textContent = pkgSpec.voice;
+
+      // Status Pill
+      const statusPill = document.getElementById('user-status-pill');
+      if (subscriber.status === 'suspended') {
+        statusPill.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 border border-rose-200';
+        statusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> ระงับสัญญาณชั่วคราว';
+      } else if (subscriber.status === 'warning') {
+        statusPill.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200';
+        statusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> เตือนค้างชำระ';
+      } else {
+        statusPill.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200';
+        statusPill.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> สถานะปกติ';
+      }
+
+      // Filter & sort bills newest first
+      const userBills = bills
+        .filter(b => cleanPhone(b.phone) === cleanPhone(phone))
+        .sort((a, b) => parseThaiMonthSortKey(b.month) - parseThaiMonthSortKey(a.month));
+
+      const unpaidBills = userBills.filter(b => b.status === 'unpaid');
+      const paidBills = userBills.filter(b => b.status === 'paid');
+
+      // Outstanding Debt Calculation
+      const totalDebt = unpaidBills.reduce((acc, b) => acc + (b.total || 0), 0);
+      document.getElementById('user-total-debt').textContent = formatCurrency(totalDebt);
+
+      const debtCard = document.getElementById('user-debt-card');
+      const debtCountBadge = document.getElementById('debt-count-badge');
+      const debtAlertMsg = document.getElementById('debt-alert-msg');
+      const btnPayNow = document.getElementById('btn-pay-now');
+      const overdueBox = document.getElementById('debt-overdue-months-box');
+      const overdueChips = document.getElementById('debt-overdue-months-chips');
+      const printLabel = document.getElementById('print-summary-label');
+
+      if (totalDebt > 0) {
+        debtCard.className = 'rounded-3xl p-5 text-white shadow-xl relative overflow-hidden transition-all duration-300 bg-gradient-to-br from-rose-600 via-rose-700 to-amber-700 shadow-glow-red';
+        debtCountBadge.textContent = `ค้างชำระ ${unpaidBills.length} เดือน`;
+        debtAlertMsg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> กรุณาชำระยอดค้างจ่ายเพื่อใช้งานต่อเนื่อง';
+        btnPayNow.classList.remove('hidden');
+        printLabel.classList.add('hidden');
+
+        overdueBox.classList.remove('hidden');
+        overdueChips.innerHTML = unpaidBills.map(b => {
+          const diffDays = getDueDiffDays(b.dueDate);
+          const overdueNote = diffDays > 0 ? `เกินกำหนด ${diffDays} วัน` : `ครบกำหนด ${formatThaiDateOnly(b.dueDate)}`;
+          return `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 border border-white/25 text-[11px] font-semibold">
+              <i class="fa-solid fa-circle-exclamation text-amber-300 text-[10px]"></i>
+              <span>${escapeHtml(b.month)}</span>
+              <span class="text-[10px] opacity-85 font-normal">(฿${formatCurrency(b.total)} · ${overdueNote})</span>
+            </span>
+          `;
+        }).join('');
+      } else {
+        debtCard.className = 'rounded-3xl p-5 text-white shadow-xl relative overflow-hidden transition-all duration-300 bg-gradient-to-br from-emerald-600 to-teal-700 shadow-glow-green';
+        debtCountBadge.textContent = 'ไม่มียอดค้าง';
+        debtAlertMsg.innerHTML = '<i class="fa-solid fa-circle-check"></i> ไม่มียอดค้างชำระ ขอบคุณที่ชำระตรงเวลา';
+        btnPayNow.classList.add('hidden');
+        printLabel.classList.remove('hidden');
+        overdueBox.classList.add('hidden');
+        overdueChips.innerHTML = '';
+      }
+
+      // Render Monthly Timeline Overview
+      renderMonthlyTimeline(userBills);
+
+      // Update Tab Counts
+      document.getElementById('tab-unpaid-count').textContent = unpaidBills.length;
+      document.getElementById('tab-paid-count').textContent = paidBills.length;
+
+      // Render Lists
+      renderUnpaidBillsList(unpaidBills);
+      renderPaidBillsList(paidBills);
+
+      // On fresh search, automatically show unpaid if any, else paid
+      if (isNewSearch) {
+        switchUserSubTab(unpaidBills.length > 0 ? 'unpaid' : 'paid', false);
+      }
+    }
+
+    function renderMonthlyTimeline(userBills) {
+      const container = document.getElementById('monthly-timeline-pills');
+      if (userBills.length === 0) {
+        container.innerHTML = '<span class="text-[11px] text-slate-400">ยังไม่มีข้อมูลบิลรายเดือน</span>';
+        return;
+      }
+
+      container.innerHTML = userBills.map(b => {
+        const isPaid = b.status === 'paid';
+        const shortLabel = shortenThaiMonth(b.month);
+        if (isPaid) {
+          return `
+            <button type="button" onclick="focusBillFromTimeline('${escapeHtml(b.id)}', 'paid')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-semibold flex items-center gap-1 transition" title="จ่ายแล้ว - คลิกเพื่อดู">
+              <i class="fa-solid fa-check-circle text-[10px]"></i>
+              <span>${escapeHtml(shortLabel)}</span>
+            </button>
+          `;
+        } else {
+          return `
+            <button type="button" onclick="focusBillFromTimeline('${escapeHtml(b.id)}', 'unpaid')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-1 transition" title="ค้างจ่าย - คลิกเพื่อดู">
+              <i class="fa-solid fa-exclamation-circle text-[10px]"></i>
+              <span>${escapeHtml(shortLabel)}</span>
+            </button>
+          `;
+        }
+      }).join('');
+    }
+
+    function focusBillFromTimeline(billId, tab) {
+      switchUserSubTab(tab, false);
+      const card = document.getElementById(`bill-card-${billId}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('ring-2', 'ring-blue-500');
+        setTimeout(() => card.classList.remove('ring-2', 'ring-blue-500'), 1400);
+      }
+    }
+
+    function renderUnpaidBillsList(unpaidBills) {
+      const container = document.getElementById('unpaid-bills-list');
+
+      if (unpaidBills.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-6 text-center border border-slate-200">
+            <div class="w-12 h-12 rounded-full bg-emerald-50 text-emerald-500 mx-auto flex items-center justify-center text-xl mb-2">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <p class="text-xs font-bold text-slate-700">ไม่มีบิลค้างชำระ</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">ยอดค่าใช้จ่ายของคุณเป็นปัจจุบันแล้ว</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = unpaidBills.map(b => {
+        const diffDays = getDueDiffDays(b.dueDate);
+        const dueBadge = diffDays > 0
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200"><i class="fa-solid fa-triangle-exclamation"></i> เกินกำหนด ${diffDays} วัน (${formatThaiDateOnly(b.dueDate)})</span>`
+          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200"><i class="fa-solid fa-clock"></i> ครบกำหนด: ${formatThaiDateOnly(b.dueDate)}</span>`;
+
+        return `
+          <div id="bill-card-${escapeHtml(b.id)}" class="bg-white rounded-2xl p-4 border border-rose-200/80 shadow-sm hover:shadow-md transition">
+            <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+                <h4 class="font-bold text-sm text-slate-800">ค้างจ่ายเดือน ${escapeHtml(b.month)}</h4>
+              </div>
+              ${dueBadge}
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-2.5 my-2 text-xs space-y-1">
+              <div class="flex justify-between text-slate-500">
+                <span>รอบการใช้งาน:</span>
+                <span class="font-medium text-slate-700">${escapeHtml(b.period)}</span>
+              </div>
+              <div class="flex justify-between text-slate-500">
+                <span>ค่าแพ็กเกจหลัก:</span>
+                <span>฿ ${formatCurrency(b.baseAmount)}</span>
+              </div>
+              ${b.extraAmount > 0 ? `
+              <div class="flex justify-between text-slate-500">
+                <span>ค่าบริการส่วนเกิน / SMS:</span>
+                <span class="text-amber-600 font-medium">+ ฿ ${formatCurrency(b.extraAmount)}</span>
+              </div>` : ''}
+              <div class="flex justify-between text-slate-500">
+                <span>ภาษี VAT (7%):</span>
+                <span>฿ ${formatCurrency(b.vat)}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+              <div>
+                <span class="text-[10px] text-slate-400 block">ยอดที่ต้องชำระ</span>
+                <span class="text-base font-extrabold text-rose-600">฿ ${formatCurrency(b.total)}</span>
+              </div>
+              <div class="flex gap-1.5">
+                <button onclick="openReceiptModal('${escapeHtml(b.id)}')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition">
+                  <i class="fa-solid fa-file-lines"></i> รายละเอียด
+                </button>
+                <button onclick="openPaymentModal('${escapeHtml(b.id)}')" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white rounded-lg text-xs font-bold transition shadow-sm flex items-center gap-1">
+                  <i class="fa-solid fa-credit-card text-[11px]"></i> ชำระบิลนี้
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderPaidBillsList(paidBills) {
+      const container = document.getElementById('paid-bills-list');
+      const totalLabel = document.getElementById('paid-summary-total');
+
+      if (paidBills.length === 0) {
+        totalLabel.textContent = '';
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-6 text-center border border-slate-200">
+            <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center text-xl mb-2">
+              <i class="fa-solid fa-receipt"></i>
+            </div>
+            <p class="text-xs font-bold text-slate-700">ยังไม่มีประวัติการชำระเงิน</p>
+          </div>
+        `;
+        return;
+      }
+
+      const paidSum = paidBills.reduce((sum, b) => sum + (b.total || 0), 0);
+      totalLabel.innerHTML = `<i class="fa-solid fa-check-double"></i> จ่ายแล้ว ${paidBills.length} เดือน (฿ ${formatCurrency(paidSum)})`;
+
+      container.innerHTML = paidBills.map(b => {
+        return `
+          <div id="bill-card-${escapeHtml(b.id)}" class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm hover:shadow transition">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs shrink-0">
+                  <i class="fa-solid fa-check"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-xs text-slate-800">จ่ายแล้ว: เดือน ${escapeHtml(b.month)}</h4>
+                  <p class="text-[10px] text-slate-500">รอบใช้งาน: ${escapeHtml(b.period)}</p>
+                  <p class="text-[10px] text-slate-400">ชำระเมื่อ: ${escapeHtml(b.paidDate || '-')}</p>
+                </div>
+              </div>
+
+              <div class="text-right shrink-0">
+                <span class="text-xs font-bold text-emerald-600">฿ ${formatCurrency(b.total)}</span>
+                <span class="block text-[9.5px] text-slate-400">${escapeHtml(b.paymentMethod || 'PromptPay')}</span>
+              </div>
+            </div>
+
+            <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+              <span class="text-slate-400 font-mono text-[10px]">ใบเสร็จ: ${escapeHtml(b.receiptNo || b.id)}</span>
+              <button onclick="openReceiptModal('${escapeHtml(b.id)}')" class="text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 text-[11px]">
+                <i class="fa-solid fa-file-invoice"></i> ดูใบเสร็จรับเงิน
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateUserBottomNavHighlight(activeKey) {
+      const keys = ['search', 'unpaid', 'paid'];
+      keys.forEach(k => {
+        const btn = document.getElementById(`nav-btn-${k}`);
+        if (!btn) return;
+        if (k === activeKey) {
+          btn.className = 'flex flex-col items-center text-blue-600 text-xs font-semibold transition';
+        } else {
+          btn.className = 'flex flex-col items-center text-slate-400 hover:text-slate-600 text-xs font-medium transition';
+        }
+      });
+    }
+
+    function switchUserSubTab(tab, syncBottomNav = true) {
+      currentUserSubTab = tab;
+      const unpaidBtn = document.getElementById('user-tab-unpaid');
+      const paidBtn = document.getElementById('user-tab-paid');
+      const unpaidContent = document.getElementById('subtab-unpaid-content');
+      const paidContent = document.getElementById('subtab-paid-content');
+
+      if (tab === 'unpaid') {
+        unpaidBtn.className = 'flex-1 py-2 rounded-xl text-center transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-1.5';
+        paidBtn.className = 'flex-1 py-2 rounded-xl text-center transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
+        unpaidContent.classList.remove('hidden');
+        paidContent.classList.add('hidden');
+        if (syncBottomNav) updateUserBottomNavHighlight('unpaid');
+      } else {
+        paidBtn.className = 'flex-1 py-2 rounded-xl text-center transition-all bg-white text-blue-700 shadow-sm flex items-center justify-center gap-1.5';
+        unpaidBtn.className = 'flex-1 py-2 rounded-xl text-center transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
+        paidContent.classList.remove('hidden');
+        unpaidContent.classList.add('hidden');
+        if (syncBottomNav) updateUserBottomNavHighlight('paid');
+      }
+    }
+
+    function navUser(target) {
+      if (target === 'search') {
+        updateUserBottomNavHighlight('search');
+        document.getElementById('user-scroll-area').scrollTo({ top: 0, behavior: 'smooth' });
+        document.getElementById('user-phone-input').focus();
+      } else if (target === 'unpaid' || target === 'paid') {
+        if (!currentSearchedPhone) {
+          showToast('กรุณากรอกเบอร์โทรศัพท์หรือเลือกเบอร์ตัวอย่างก่อน', 'info');
+          document.getElementById('user-phone-input').focus();
+          return;
+        }
+        switchUserSubTab(target, true);
+        const tabBar = document.getElementById('user-subtabs-bar');
+        if (tabBar) tabBar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    // ----------------------------------------------------
+    // PAYMENT MODAL & SIMULATION
+    // ----------------------------------------------------
+    function updatePayMethodHighlight() {
+      const radios = document.querySelectorAll('input[name="pay-method"]');
+      radios.forEach(r => {
+        const label = r.closest('label');
+        if (r.checked) {
+          label.className = 'flex items-center gap-3 p-3 bg-blue-50/60 border-2 border-blue-500 rounded-xl cursor-pointer';
+        } else {
+          label.className = 'flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50';
+        }
+      });
+    }
+
+    function openPaymentModal(target) {
+      pendingPaymentTarget = target;
+      const bills = getBills();
+      const modal = document.getElementById('payment-modal');
+
+      let amountToPay = 0;
+      let billCount = 0;
+      let descText = '';
+      let monthsSummary = '';
+
+      if (target === 'all') {
+        const userBills = bills.filter(b => cleanPhone(b.phone) === cleanPhone(currentSearchedPhone) && b.status === 'unpaid');
+        amountToPay = userBills.reduce((acc, b) => acc + (b.total || 0), 0);
+        billCount = userBills.length;
+        descText = `ชำระยอดค้างทั้งหมด (${billCount} รอบบิล)`;
+        monthsSummary = userBills.map(b => b.month).join(', ');
+      } else {
+        const singleBill = bills.find(b => b.id === target);
+        if (singleBill) {
+          amountToPay = singleBill.total;
+          billCount = 1;
+          descText = `ชำระบิลเดือน ${singleBill.month}`;
+          monthsSummary = singleBill.month;
+        }
+      }
+
+      document.getElementById('pay-modal-amount').textContent = formatCurrency(amountToPay);
+      document.getElementById('pay-modal-desc').textContent = descText;
+      document.getElementById('pay-modal-bills-tag').textContent = `รวม ${billCount} บิล (${monthsSummary})`;
+      document.getElementById('pay-ref-no').textContent = 'TELCO-' + Math.floor(100000 + Math.random() * 900000);
+
+      modal.classList.remove('opacity-0', 'pointer-events-none');
+      modal.querySelector('div').classList.remove('translate-y-full');
+    }
+
+    function closePaymentModal() {
+      const modal = document.getElementById('payment-modal');
+      modal.querySelector('div').classList.add('translate-y-full');
+      setTimeout(() => {
+        modal.classList.add('opacity-0', 'pointer-events-none');
+      }, 200);
+    }
+
+    function syncSubscriberStatusFromBills(phone, bills, subscribers) {
+      const remainingUnpaid = bills.filter(b => cleanPhone(b.phone) === cleanPhone(phone) && b.status === 'unpaid');
+      return subscribers.map(s => {
+        if (cleanPhone(s.phone) !== cleanPhone(phone)) return s;
+        if (remainingUnpaid.length === 0) return { ...s, status: 'active' };
+        if (remainingUnpaid.length >= 3) return { ...s, status: 'suspended' };
+        return { ...s, status: 'warning' };
+      });
+    }
+
+    function executePaymentProcess() {
+      const btn = document.getElementById('btn-confirm-simulated-pay');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังประมวลผลการชำระเงิน...';
+
+      setTimeout(() => {
+        let bills = getBills();
+        const paidTimestamp = formatThaiDateTime(new Date());
+        const chosenRadio = document.querySelector('input[name="pay-method"]:checked');
+        const chosenMethod = chosenRadio && chosenRadio.value === 'banking'
+          ? 'Mobile Banking (K PLUS)'
+          : 'Thai QR PromptPay';
+
+        bills = bills.map(b => {
+          const isMatch = pendingPaymentTarget === 'all'
+            ? (cleanPhone(b.phone) === cleanPhone(currentSearchedPhone) && b.status === 'unpaid')
+            : (b.id === pendingPaymentTarget);
+          if (isMatch) {
+            return {
+              ...b,
+              status: 'paid',
+              paidDate: paidTimestamp,
+              paymentMethod: chosenMethod,
+              receiptNo: 'RC-' + Math.floor(100000 + Math.random() * 900000)
+            };
+          }
+          return b;
+        });
+
+        saveBills(bills);
+        const updatedSubs = syncSubscriberStatusFromBills(currentSearchedPhone, bills, getSubscribers());
+        saveSubscribers(updatedSubs);
+
+        if (typeof confetti === 'function') {
+          try {
+            confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+          } catch {}
+        }
+
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-circle-check"></i> ยืนยันจำลองการชำระเงิน (ตัดยอดทันที)';
+        closePaymentModal();
+        showToast('ชำระเงินสำเร็จ ยอดหนี้ถูกตัดเรียบร้อยแล้ว!', 'success');
+
+        renderUserView(currentSearchedPhone);
+        switchUserSubTab('paid');
+      }, 650);
+    }
+
+    // ----------------------------------------------------
+    // RECEIPT / INVOICE / PRINT SUMMARY MODAL
+    // ----------------------------------------------------
+    function openReceiptModal(billId) {
+      const bills = getBills();
+      const subscribers = getSubscribers();
+      const bill = bills.find(b => b.id === billId);
+      if (!bill) return;
+
+      const sub = subscribers.find(s => cleanPhone(s.phone) === cleanPhone(bill.phone)) || { name: 'ลูกค้าทั่วไป', packageName: 'แพ็กเกจรายเดือน' };
+      const isPaid = bill.status === 'paid';
+
+      document.getElementById('rc-single-body').classList.remove('hidden');
+      document.getElementById('rc-statement-body').classList.add('hidden');
+
+      document.getElementById('rc-doc-title').textContent = isPaid
+        ? 'ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ'
+        : 'ใบแจ้งค่าบริการโทรศัพท์ (Invoice)';
+
+      document.getElementById('rc-num-label').textContent = isPaid ? 'เลขที่ใบเสร็จ:' : 'เลขที่ใบแจ้งหนี้:';
+      document.getElementById('rc-num').textContent = isPaid ? (bill.receiptNo || bill.id) : bill.id;
+
+      document.getElementById('rc-date-label').textContent = isPaid ? 'วันที่ชำระ:' : 'ครบกำหนดชำระ:';
+      document.getElementById('rc-date').textContent = isPaid ? (bill.paidDate || '-') : formatThaiDateOnly(bill.dueDate);
+
+      document.getElementById('rc-phone').textContent = bill.phone;
+      document.getElementById('rc-name').textContent = sub.name;
+      document.getElementById('rc-month').textContent = bill.month;
+      document.getElementById('rc-period').textContent = bill.period || '-';
+      document.getElementById('rc-item-pkg').textContent = `ค่าบริการแพ็กเกจ (${sub.packageName})`;
+      document.getElementById('rc-val-pkg').textContent = `฿ ${formatCurrency(bill.baseAmount)}`;
+      document.getElementById('rc-val-extra').textContent = `฿ ${formatCurrency(bill.extraAmount)}`;
+      document.getElementById('rc-val-subtotal').textContent = `฿ ${formatCurrency(bill.subtotal)}`;
+      document.getElementById('rc-val-vat').textContent = `฿ ${formatCurrency(bill.vat)}`;
+      document.getElementById('rc-val-total').textContent = `฿ ${formatCurrency(bill.total)}`;
+      document.getElementById('rc-channel').textContent = isPaid ? (bill.paymentMethod || 'Thai QR PromptPay') : 'รอการชำระเงิน';
+
+      const statusTag = document.getElementById('rc-status-tag');
+      if (isPaid) {
+        statusTag.className = 'inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700';
+        statusTag.textContent = 'ชำระเงินเรียบร้อยแล้ว (PAID)';
+      } else {
+        statusTag.className = 'inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700';
+        statusTag.textContent = 'ค้างชำระ (UNPAID)';
+      }
+
+      document.getElementById('receipt-modal').classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function printUserStatement() {
+      if (!currentSearchedPhone) return;
+      const subs = getSubscribers();
+      const bills = getBills();
+      const sub = subs.find(s => cleanPhone(s.phone) === cleanPhone(currentSearchedPhone));
+      if (!sub) return;
+
+      const userBills = bills
+        .filter(b => cleanPhone(b.phone) === cleanPhone(currentSearchedPhone))
+        .sort((a, b) => parseThaiMonthSortKey(b.month) - parseThaiMonthSortKey(a.month));
+      const unpaid = userBills.filter(b => b.status === 'unpaid');
+      const paid = userBills.filter(b => b.status === 'paid');
+      const totalDebt = unpaid.reduce((s, b) => s + (b.total || 0), 0);
+
+      document.getElementById('rc-single-body').classList.add('hidden');
+      const stmtBody = document.getElementById('rc-statement-body');
+      stmtBody.classList.remove('hidden');
+
+      document.getElementById('rc-doc-title').textContent = 'รายงานสรุปยอดค่าใช้จ่ายและประวัติบิล';
+      const statusTag = document.getElementById('rc-status-tag');
+      if (totalDebt > 0) {
+        statusTag.className = 'inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700';
+        statusTag.textContent = `มียอดค้างชำระ ฿ ${formatCurrency(totalDebt)}`;
+      } else {
+        statusTag.className = 'inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700';
+        statusTag.textContent = 'ไม่มียอดค้างชำระ';
+      }
+
+      stmtBody.innerHTML = `
+        <div class="bg-slate-50 p-3 rounded-xl space-y-1">
+          <div class="flex justify-between"><span class="text-slate-400">ชื่อลูกค้า:</span><strong class="text-slate-800">${escapeHtml(sub.name)}</strong></div>
+          <div class="flex justify-between"><span class="text-slate-400">เบอร์โทรศัพท์:</span><strong class="font-mono text-blue-600">${escapeHtml(sub.phone)}</strong></div>
+          <div class="flex justify-between"><span class="text-slate-400">แพ็กเกจ:</span><span class="text-slate-700">${escapeHtml(sub.packageName)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">วันที่พิมพ์:</span><span class="text-slate-700">${formatThaiDateTime(new Date())}</span></div>
+        </div>
+
+        <div>
+          <div class="font-bold text-rose-700 mb-1.5">บิลค้างชำระ (${unpaid.length} เดือน)</div>
+          ${unpaid.length === 0
+            ? '<p class="text-slate-400 bg-slate-50 p-2 rounded-lg">ไม่มีบิลค้างชำระ</p>'
+            : unpaid.map(b => `
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <span>${escapeHtml(b.month)} <span class="text-[10px] text-slate-400">(กำหนด ${formatThaiDateOnly(b.dueDate)})</span></span>
+                <strong class="text-rose-600">฿ ${formatCurrency(b.total)}</strong>
+              </div>
+            `).join('')
+          }
+        </div>
+
+        <div>
+          <div class="font-bold text-emerald-700 mb-1.5">บิลที่ชำระแล้ว (${paid.length} เดือน)</div>
+          ${paid.length === 0
+            ? '<p class="text-slate-400 bg-slate-50 p-2 rounded-lg">ยังไม่มีประวัติการชำระ</p>'
+            : paid.map(b => `
+              <div class="flex justify-between py-1.5 border-b border-slate-100">
+                <span>${escapeHtml(b.month)} <span class="text-[10px] text-slate-400">(${escapeHtml(b.paidDate || '-')})</span></span>
+                <strong class="text-emerald-600">฿ ${formatCurrency(b.total)}</strong>
+              </div>
+            `).join('')
+          }
+        </div>
+      `;
+
+      document.getElementById('receipt-modal').classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function closeReceiptModal() {
+      document.getElementById('receipt-modal').classList.add('opacity-0', 'pointer-events-none');
+    }
+
+    // ----------------------------------------------------
+    // ADMIN CONSOLE LOGIC
+    // ----------------------------------------------------
+    function renderAdminDashboard() {
+      const bills = getBills();
+      const subs = getSubscribers();
+
+      const unpaidBills = bills.filter(b => b.status === 'unpaid');
+      const paidBills = bills.filter(b => b.status === 'paid');
+
+      const totalOverdue = unpaidBills.reduce((a, b) => a + (b.total || 0), 0);
+      const totalPaid = paidBills.reduce((a, b) => a + (b.total || 0), 0);
+
+      document.getElementById('kpi-total-overdue').textContent = `฿ ${formatCurrency(totalOverdue)}`;
+      document.getElementById('kpi-unpaid-count').textContent = `${unpaidBills.length} บิล`;
+      document.getElementById('kpi-total-paid').textContent = `฿ ${formatCurrency(totalPaid)}`;
+      document.getElementById('kpi-paid-count').textContent = `${paidBills.length} บิล`;
+
+      document.getElementById('kpi-total-subs').textContent = subs.length;
+      document.getElementById('kpi-suspended-subs').textContent = subs.filter(s => s.status === 'suspended').length;
+
+      renderAdminBills();
+      renderAdminSubscribers();
+      populateNewBillSubscriberDropdown();
+    }
+
+    function switchAdminTab(tab) {
+      const tabs = ['bills', 'create', 'users'];
+      tabs.forEach(t => {
+        document.getElementById(`admin-tab-${t}`).classList.toggle('hidden', t !== tab);
+
+        const subBtn = document.getElementById(`admin-subtab-${t}-btn`);
+        const navBtn = document.getElementById(`admin-nav-${t}`);
+        if (t === tab) {
+          subBtn.className = 'flex-1 py-2 rounded-xl text-center transition-all bg-white text-indigo-700 shadow-sm flex items-center justify-center gap-1';
+          navBtn.className = 'flex flex-col items-center text-indigo-600 text-xs font-semibold transition';
+        } else {
+          subBtn.className = 'flex-1 py-2 rounded-xl text-center transition-all text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1';
+          navBtn.className = 'flex flex-col items-center text-slate-400 hover:text-slate-600 text-xs font-medium transition';
+        }
+      });
+
+      if (tab === 'bills') renderAdminBills();
+      if (tab === 'create') populateNewBillSubscriberDropdown();
+      if (tab === 'users') renderAdminSubscribers();
+    }
+
+    function filterAdminBillsByPhone(phone) {
+      adminPhoneFilter = phone;
+      switchAdminTab('bills');
+    }
+
+    function clearAdminPhoneFilter() {
+      adminPhoneFilter = null;
+      renderAdminBills();
+    }
+
+    function renderAdminBills() {
+      const container = document.getElementById('admin-bills-list');
+      const search = (document.getElementById('admin-search-bill').value || '').toLowerCase().trim();
+      const statusFilter = document.getElementById('admin-filter-status').value;
+      const bills = getBills();
+      const subs = getSubscribers();
+
+      const phoneChip = document.getElementById('admin-phone-filter-chip');
+      if (adminPhoneFilter) {
+        phoneChip.classList.remove('hidden');
+        document.getElementById('admin-phone-filter-val').textContent = adminPhoneFilter;
+      } else {
+        phoneChip.classList.add('hidden');
+      }
+
+      const subMap = new Map(subs.map(s => [cleanPhone(s.phone), s]));
+
+      const filtered = bills
+        .filter(b => {
+          const sub = subMap.get(cleanPhone(b.phone));
+          const subName = sub ? sub.name.toLowerCase() : '';
+          const matchPhoneFilter = !adminPhoneFilter || cleanPhone(b.phone) === cleanPhone(adminPhoneFilter);
+          const matchSearch =
+            !search ||
+            b.phone.toLowerCase().includes(search) ||
+            cleanPhone(b.phone).includes(cleanPhone(search) || '__none__') ||
+            subName.includes(search) ||
+            b.id.toLowerCase().includes(search) ||
+            b.month.toLowerCase().includes(search);
+          const matchStatus = statusFilter === 'all' || b.status === statusFilter;
+          return matchPhoneFilter && matchSearch && matchStatus;
+        })
+        .sort((a, b) => parseThaiMonthSortKey(b.month) - parseThaiMonthSortKey(a.month));
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-6 text-center text-xs text-slate-400 border border-slate-200">ไม่พบบิลที่ตรงกับเงื่อนไข</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(b => {
+        const isPaid = b.status === 'paid';
+        const sub = subMap.get(cleanPhone(b.phone));
+        const subName = sub ? sub.name : 'ไม่พบชื่อลูกค้า';
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-800">${escapeHtml(subName)}</span>
+                  <span class="text-[11px] font-mono text-indigo-600 font-semibold">${escapeHtml(b.phone)}</span>
+                </div>
+                <span class="text-[11px] font-medium text-slate-600 block mt-0.5">รอบบิล: ${escapeHtml(b.month)}</span>
+                <span class="text-[10px] text-slate-400 block">
+                  ${isPaid ? `ชำระเมื่อ: ${escapeHtml(b.paidDate || '-')}` : `ครบกำหนด: ${formatThaiDateOnly(b.dueDate)}`}
+                </span>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="text-xs font-extrabold ${isPaid ? 'text-emerald-600' : 'text-rose-600'}">฿ ${formatCurrency(b.total)}</span>
+                <span class="block text-[9.5px] px-2 py-0.5 rounded-full mt-0.5 ${isPaid ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'} font-semibold">
+                  ${isPaid ? 'ชำระแล้ว' : 'ค้างชำระ'}
+                </span>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs gap-1 flex-wrap">
+              <span class="text-[10px] font-mono text-slate-400">${escapeHtml(b.id)}</span>
+              <div class="flex items-center gap-1">
+                <button onclick="toggleBillStatus('${escapeHtml(b.id)}')" class="px-2 py-1 rounded-lg text-[10.5px] font-semibold border ${isPaid ? 'border-amber-300 text-amber-700 bg-amber-50' : 'border-emerald-300 text-emerald-700 bg-emerald-50'} hover:opacity-80 transition">
+                  <i class="fa-solid fa-arrows-rotate"></i> ${isPaid ? 'ค้างจ่าย' : 'ตัดจ่ายแล้ว'}
+                </button>
+                <button onclick="openEditBillModal('${escapeHtml(b.id)}')" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="แก้ไขบิล">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+                <button onclick="openReceiptModal('${escapeHtml(b.id)}')" class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition" title="ดูรายละเอียด">
+                  <i class="fa-solid fa-file-invoice"></i>
+                </button>
+                <button onclick="confirmDeleteBill('${escapeHtml(b.id)}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition" title="ลบบิลนี้">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleBillStatus(billId) {
+      let bills = getBills();
+      let targetPhone = null;
+      const nowStr = formatThaiDateTime(new Date());
+
+      bills = bills.map(b => {
+        if (b.id === billId) {
+          targetPhone = b.phone;
+          const nextStatus = b.status === 'paid' ? 'unpaid' : 'paid';
+          return {
+            ...b,
+            status: nextStatus,
+            paidDate: nextStatus === 'paid' ? nowStr : null,
+            paymentMethod: nextStatus === 'paid' ? 'บันทึกโดยเจ้าหน้าที่ (Admin)' : null,
+            receiptNo: nextStatus === 'paid' ? 'RC-ADM-' + Math.floor(1000 + Math.random() * 9000) : null
+          };
+        }
+        return b;
+      });
+
+      saveBills(bills);
+      if (targetPhone) {
+        saveSubscribers(syncSubscriberStatusFromBills(targetPhone, bills, getSubscribers()));
+      }
+      showToast('อัปเดตสถานะบิลเรียบร้อยแล้ว', 'success');
+      renderAdminDashboard();
+    }
+
+    function confirmDeleteBill(billId) {
+      openConfirmModal(
+        'ยืนยันการลบบิล',
+        'ต้องการลบบิลค่าบริการนี้ใช่หรือไม่? ข้อมูลบิลจะถูกลบถาวร',
+        () => {
+          const allBills = getBills();
+          const target = allBills.find(b => b.id === billId);
+          const nextBills = allBills.filter(b => b.id !== billId);
+          saveBills(nextBills);
+          if (target) {
+            saveSubscribers(syncSubscriberStatusFromBills(target.phone, nextBills, getSubscribers()));
+          }
+          showToast('ลบบิลสำเร็จ', 'info');
+          renderAdminDashboard();
+        },
+        'ลบบิล',
+        'rose'
+      );
+    }
+
+    // Admin Edit Bill Modal
+    function openEditBillModal(billId) {
+      const bill = getBills().find(b => b.id === billId);
+      if (!bill) return;
+
+      document.getElementById('editbill-id').value = bill.id;
+      document.getElementById('editbill-phone-txt').textContent = bill.phone;
+      document.getElementById('editbill-month').value = bill.month;
+      document.getElementById('editbill-duedate').value = bill.dueDate || '';
+      document.getElementById('editbill-base').value = bill.baseAmount;
+      document.getElementById('editbill-extra').value = bill.extraAmount;
+      document.getElementById('editbill-status').value = bill.status;
+      calcEditBillPreview();
+
+      document.getElementById('edit-bill-modal').classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function closeEditBillModal() {
+      document.getElementById('edit-bill-modal').classList.add('opacity-0', 'pointer-events-none');
+    }
+
+    function calcEditBillPreview() {
+      const base = Math.max(0, parseFloat(document.getElementById('editbill-base').value) || 0);
+      const extra = Math.max(0, parseFloat(document.getElementById('editbill-extra').value) || 0);
+      const subtotal = base + extra;
+      const vat = +(subtotal * 0.07).toFixed(2);
+      const total = +(subtotal + vat).toFixed(2);
+      document.getElementById('editbill-total-preview').textContent = `฿ ${formatCurrency(total)}`;
+    }
+
+    function handleSaveEditBill(e) {
+      e.preventDefault();
+      const billId = document.getElementById('editbill-id').value;
+      const month = document.getElementById('editbill-month').value.trim();
+      const dueDate = document.getElementById('editbill-duedate').value;
+      const baseAmount = Math.max(0, parseFloat(document.getElementById('editbill-base').value) || 0);
+      const extraAmount = Math.max(0, parseFloat(document.getElementById('editbill-extra').value) || 0);
+      const status = document.getElementById('editbill-status').value;
+
+      const subtotal = +(baseAmount + extraAmount).toFixed(2);
+      const vat = +(subtotal * 0.07).toFixed(2);
+      const total = +(subtotal + vat).toFixed(2);
+      const nowStr = formatThaiDateTime(new Date());
+
+      let targetPhone = null;
+      const bills = getBills().map(b => {
+        if (b.id !== billId) return b;
+        targetPhone = b.phone;
+        const becamePaid = status === 'paid' && b.status !== 'paid';
+        return {
+          ...b,
+          month,
+          dueDate,
+          baseAmount,
+          extraAmount,
+          subtotal,
+          vat,
+          total,
+          status,
+          paidDate: status === 'paid' ? (becamePaid ? nowStr : b.paidDate || nowStr) : null,
+          paymentMethod: status === 'paid' ? (b.paymentMethod || 'บันทึกโดยเจ้าหน้าที่ (Admin)') : null,
+          receiptNo: status === 'paid' ? (b.receiptNo || 'RC-ADM-' + Math.floor(1000 + Math.random() * 9000)) : null
+        };
+      });
+
+      saveBills(bills);
+      if (targetPhone) {
+        saveSubscribers(syncSubscriberStatusFromBills(targetPhone, bills, getSubscribers()));
+      }
+      closeEditBillModal();
+      showToast('บันทึกการแก้ไขบิลแล้ว', 'success');
+      renderAdminDashboard();
+    }
+
+    // Admin Create Bill
+    function initCreateBillMonthYear() {
+      const mSelect = document.getElementById('newbill-month-name');
+      const ySelect = document.getElementById('newbill-year-be');
+      const now = new Date();
+      const currentMonthName = THAI_MONTHS_FULL[now.getMonth()];
+      const currentYearBE = now.getFullYear() + 543;
+
+      mSelect.innerHTML = THAI_MONTHS_FULL.map(m =>
+        `<option value="${m}" ${m === currentMonthName ? 'selected' : ''}>${m}</option>`
+      ).join('');
+
+      const years = [currentYearBE - 2, currentYearBE - 1, currentYearBE, currentYearBE + 1];
+      ySelect.innerHTML = years.map(y =>
+        `<option value="${y}" ${y === currentYearBE ? 'selected' : ''}>${y}</option>`
+      ).join('');
+    }
+
+    function populateNewBillSubscriberDropdown(selectedPhone = null) {
+      const select = document.getElementById('newbill-phone');
+      const subs = getSubscribers();
+      if (subs.length === 0) {
+        select.innerHTML = '<option value="">ยังไม่มีลูกค้าในระบบ</option>';
+        return;
+      }
+
+      const currentVal = selectedPhone || select.value;
+      select.innerHTML = subs.map(s => `
+        <option value="${escapeHtml(s.phone)}">${escapeHtml(s.phone)} - ${escapeHtml(s.name)} (${escapeHtml(s.packageName)})</option>
+      `).join('');
+
+      if (currentVal && subs.some(s => s.phone === currentVal)) {
+        select.value = currentVal;
+      }
+      onNewBillSubscriberSelect(select.value);
+    }
+
+    function startCreateBillForPhone(phone) {
+      switchAdminTab('create');
+      populateNewBillSubscriberDropdown(phone);
+    }
+
+    function onNewBillSubscriberSelect(phone) {
+      const subs = getSubscribers();
+      const sub = subs.find(s => s.phone === phone);
+      if (sub) {
+        document.getElementById('newbill-base').value = sub.basePrice || 699.00;
+        calcNewBillTotal();
+      }
+    }
+
+    function calcNewBillTotal() {
+      const base = Math.max(0, parseFloat(document.getElementById('newbill-base').value) || 0);
+      const extra = Math.max(0, parseFloat(document.getElementById('newbill-extra').value) || 0);
+      const subtotal = base + extra;
+      const vat = +(subtotal * 0.07).toFixed(2);
+      const total = +(subtotal + vat).toFixed(2);
+
+      document.getElementById('newbill-subtotal-txt').textContent = `฿ ${formatCurrency(subtotal)}`;
+      document.getElementById('newbill-vat-txt').textContent = `฿ ${formatCurrency(vat)}`;
+      document.getElementById('newbill-total-txt').textContent = `฿ ${formatCurrency(total)}`;
+    }
+
+    function handleCreateBill(e) {
+      e.preventDefault();
+      const phone = document.getElementById('newbill-phone').value;
+      if (!phone) {
+        showToast('กรุณาเลือกเบอร์โทรศัพท์ลูกค้า', 'error');
+        return;
+      }
+
+      const monthName = document.getElementById('newbill-month-name').value;
+      const yearBE = document.getElementById('newbill-year-be').value;
+      const month = `${monthName} ${yearBE}`;
+      const dueDate = document.getElementById('newbill-duedate').value;
+      const baseAmount = Math.max(0, parseFloat(document.getElementById('newbill-base').value) || 0);
+      const extraAmount = Math.max(0, parseFloat(document.getElementById('newbill-extra').value) || 0);
+      const subtotal = +(baseAmount + extraAmount).toFixed(2);
+      const vat = +(subtotal * 0.07).toFixed(2);
+      const total = +(subtotal + vat).toFixed(2);
+
+      const createAndSave = () => {
+        const cleanPh = cleanPhone(phone);
+        const newBill = {
+          id: `INV-${Date.now().toString().slice(-6)}-${cleanPh}`,
+          phone,
+          month,
+          period: `รอบบิล ${month}`,
+          dueDate,
+          baseAmount,
+          extraAmount,
+          subtotal,
+          vat,
+          total,
+          status: 'unpaid',
+          paidDate: null,
+          paymentMethod: null,
+          receiptNo: null
+        };
+
+        const bills = getBills();
+        bills.unshift(newBill);
+        saveBills(bills);
+        saveSubscribers(syncSubscriberStatusFromBills(phone, bills, getSubscribers()));
+
+        document.getElementById('newbill-extra').value = '0.00';
+        calcNewBillTotal();
+        showToast(`ออกบิลเดือน ${month} สำเร็จแล้ว!`, 'success');
+        renderAdminDashboard();
+        switchAdminTab('bills');
+      };
+
+      const existing = getBills().find(b => cleanPhone(b.phone) === cleanPhone(phone) && b.month === month);
+      if (existing) {
+        openConfirmModal(
+          'พบบิลซ้ำในเดือนนี้',
+          `เบอร์ ${phone} มีบิลรอบเดือน ${month} อยู่แล้ว (${existing.status === 'paid' ? 'ชำระแล้ว' : 'ค้างชำระ'}) ต้องการออกบิลเพิ่มอีกใบหรือไม่?`,
+          createAndSave,
+          'ออกบิลเพิ่ม',
+          'indigo'
+        );
+      } else {
+        createAndSave();
+      }
+    }
+
+    // Admin Subscribers Management
+    function renderAdminSubscribers() {
+      const container = document.getElementById('admin-subscribers-list');
+      const search = (document.getElementById('admin-search-sub')?.value || '').toLowerCase().trim();
+      const subs = getSubscribers();
+      const bills = getBills();
+
+      const filtered = subs.filter(s =>
+        !search ||
+        s.name.toLowerCase().includes(search) ||
+        s.phone.toLowerCase().includes(search) ||
+        cleanPhone(s.phone).includes(cleanPhone(search) || '__none__')
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-6 text-center text-xs text-slate-400 border border-slate-200">ไม่พบข้อมูลเบอร์ลูกค้า</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(s => {
+        const userUnpaid = bills.filter(b => cleanPhone(b.phone) === cleanPhone(s.phone) && b.status === 'unpaid');
+        const totalOverdue = userUnpaid.reduce((acc, b) => acc + (b.total || 0), 0);
+        const unpaidMonthsStr = userUnpaid.map(b => shortenThaiMonth(b.month)).join(', ');
+
+        const statusBadge = s.status === 'suspended'
+          ? '<span class="text-[9.5px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">ระงับสัญญาณ</span>'
+          : s.status === 'warning'
+            ? '<span class="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">เตือนค้างชำระ</span>'
+            : '<span class="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">ปกติ</span>';
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-xs shrink-0">
+                  ${escapeHtml(s.avatar || s.name.slice(0, 2))}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <h4 class="font-bold text-xs text-slate-800 leading-tight truncate">${escapeHtml(s.name)}</h4>
+                    ${statusBadge}
+                  </div>
+                  <p class="text-[11px] font-mono text-indigo-600 font-semibold mt-0.5">${escapeHtml(s.phone)}</p>
+                  <p class="text-[10px] text-slate-400 truncate">${escapeHtml(s.packageName)} · ตัดรอบวันที่ ${s.billCycleDay || 25}</p>
+                </div>
+              </div>
+
+              <div class="text-right shrink-0">
+                <span class="text-[10px] block text-slate-400">ค้างชำระ (${userUnpaid.length} ด.)</span>
+                <span class="text-xs font-bold ${totalOverdue > 0 ? 'text-rose-600' : 'text-emerald-600'}">
+                  ${totalOverdue > 0 ? `฿ ${formatCurrency(totalOverdue)}` : '฿ 0.00'}
+                </span>
+                ${unpaidMonthsStr ? `<span class="block text-[9.5px] text-rose-500 max-w-[130px] truncate">${escapeHtml(unpaidMonthsStr)}</span>` : ''}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-1 flex-wrap text-[11px]">
+              <div class="flex items-center gap-1">
+                <button onclick="quickTestFromAdmin('${escapeHtml(s.phone)}')" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-semibold transition">
+                  <i class="fa-solid fa-eye"></i> หน้า User
+                </button>
+                <button onclick="filterAdminBillsByPhone('${escapeHtml(s.phone)}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold transition">
+                  <i class="fa-solid fa-receipt"></i> ดูบิล
+                </button>
+                <button onclick="startCreateBillForPhone('${escapeHtml(s.phone)}')" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg font-semibold transition">
+                  <i class="fa-solid fa-plus"></i> ออกบิล
+                </button>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="openSubscriberModal('${escapeHtml(s.phone)}')" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="แก้ไขข้อมูลลูกค้า">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+                <button onclick="confirmDeleteSubscriber('${escapeHtml(s.phone)}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition" title="ลบเบอร์ลูกค้า">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickTestFromAdmin(phone) {
+      switchRole('user');
+      fillAndSearchPhone(phone);
+    }
+
+    function openSubscriberModal(editPhone = null) {
+      const form = document.getElementById('sub-modal-form');
+      form.reset();
+
+      if (editPhone) {
+        const sub = getSubscribers().find(s => cleanPhone(s.phone) === cleanPhone(editPhone));
+        if (!sub) return;
+        document.getElementById('submodal-mode').value = 'edit';
+        document.getElementById('submodal-orig-phone').value = sub.phone;
+        document.getElementById('sub-modal-title').innerHTML = '<i class="fa-solid fa-user-pen text-indigo-600"></i> แก้ไขข้อมูลลูกค้า';
+        document.getElementById('sub-modal-submit-txt').textContent = 'บันทึกการแก้ไข';
+
+        document.getElementById('addsub-phone').value = sub.phone;
+        document.getElementById('addsub-name').value = sub.name;
+        document.getElementById('addsub-package').value = `${sub.packageName}|${sub.basePrice}`;
+        document.getElementById('addsub-cycle').value = sub.billCycleDay || 25;
+        document.getElementById('addsub-status').value = sub.status || 'active';
+      } else {
+        document.getElementById('submodal-mode').value = 'add';
+        document.getElementById('submodal-orig-phone').value = '';
+        document.getElementById('sub-modal-title').innerHTML = '<i class="fa-solid fa-user-plus text-indigo-600"></i> เพิ่มเบอร์โทรศัพท์ใหม่';
+        document.getElementById('sub-modal-submit-txt').textContent = 'บันทึกข้อมูล';
+        document.getElementById('addsub-cycle').value = 25;
+        document.getElementById('addsub-status').value = 'active';
+      }
+
+      document.getElementById('sub-modal').classList.remove('opacity-0', 'pointer-events-none');
+    }
+
+    function closeSubscriberModal() {
+      document.getElementById('sub-modal').classList.add('opacity-0', 'pointer-events-none');
+    }
+
+    function handleSaveSubscriber(e) {
+      e.preventDefault();
+      const mode = document.getElementById('submodal-mode').value;
+      const origPhone = document.getElementById('submodal-orig-phone').value;
+      const digits = cleanPhone(document.getElementById('addsub-phone').value);
+
+      if (digits.length < 9 || digits.length > 10) {
+        showToast('กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (9-10 หลัก)', 'error');
+        return;
+      }
+
+      const phone = formatPhoneStr(digits);
+      const name = document.getElementById('addsub-name').value.trim();
+      const pkgRaw = document.getElementById('addsub-package').value.split('|');
+      const packageName = pkgRaw[0];
+      const basePrice = parseFloat(pkgRaw[1]);
+      const billCycleDay = parseInt(document.getElementById('addsub-cycle').value, 10) || 25;
+      const status = document.getElementById('addsub-status').value;
+
+      let subs = getSubscribers();
+      const duplicate = subs.find(s => cleanPhone(s.phone) === digits && (mode === 'add' || cleanPhone(s.phone) !== cleanPhone(origPhone)));
+      if (duplicate) {
+        showToast(`เบอร์ ${phone} มีอยู่ในระบบแล้ว`, 'error');
+        return;
+      }
+
+      if (mode === 'edit') {
+        subs = subs.map(s => {
+          if (cleanPhone(s.phone) !== cleanPhone(origPhone)) return s;
+          return {
+            ...s,
+            phone,
+            name,
+            packageName,
+            basePrice,
+            billCycleDay,
+            status,
+            avatar: name.slice(0, 2)
+          };
+        });
+        if (cleanPhone(origPhone) !== digits) {
+          const bills = getBills().map(b => cleanPhone(b.phone) === cleanPhone(origPhone) ? { ...b, phone } : b);
+          saveBills(bills);
+          if (currentSearchedPhone && cleanPhone(currentSearchedPhone) === cleanPhone(origPhone)) {
+            currentSearchedPhone = phone;
+          }
+        }
+        saveSubscribers(subs);
+        showToast(`อัปเดตข้อมูล ${phone} สำเร็จ!`, 'success');
+      } else {
+        subs.push({
+          phone,
+          name,
+          packageName,
+          basePrice,
+          billCycleDay,
+          status,
+          avatar: name.slice(0, 2)
+        });
+        saveSubscribers(subs);
+        showToast(`เพิ่มเบอร์ ${phone} สำเร็จ!`, 'success');
+      }
+
+      closeSubscriberModal();
+      renderAdminDashboard();
+    }
+
+    function confirmDeleteSubscriber(phone) {
+      openConfirmModal(
+        'ยืนยันการลบเบอร์ลูกค้า',
+        `ต้องการลบเบอร์ ${phone} และบิลทั้งหมดของเบอร์นี้ออกจากระบบหรือไม่?`,
+        () => {
+          const subs = getSubscribers().filter(s => cleanPhone(s.phone) !== cleanPhone(phone));
+          const bills = getBills().filter(b => cleanPhone(b.phone) !== cleanPhone(phone));
+          saveSubscribers(subs);
+          saveBills(bills);
+          if (adminPhoneFilter && cleanPhone(adminPhoneFilter) === cleanPhone(phone)) {
+            adminPhoneFilter = null;
+          }
+          if (currentSearchedPhone && cleanPhone(currentSearchedPhone) === cleanPhone(phone)) {
+            clearUserSearch();
+          }
+          showToast(`ลบเบอร์ ${phone} เรียบร้อยแล้ว`, 'info');
+          renderAdminDashboard();
+        },
+        'ลบเบอร์นี้',
+        'rose'
+      );
+    }
+
+    // ----------------------------------------------------
+    // INITIALIZATION & KEYBOARD SHORTCUTS
+    // ----------------------------------------------------
+    function updateClock() {
+      const now = new Date();
+      const clock = document.getElementById('live-clock');
+      if (clock) {
+        clock.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closePaymentModal();
+        closeReceiptModal();
+        closeSubscriberModal();
+        closeEditBillModal();
+        closeConfirmModal();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initStorage();
+      updateClock();
+      setInterval(updateClock, 30000);
+      initCreateBillMonthYear();
+      updateHeaderRoleUI();
+
+      const dateInput = document.getElementById('newbill-duedate');
+      if (dateInput) {
+        const nextDue = new Date();
+        nextDue.setDate(nextDue.getDate() + 15);
+        dateInput.value = nextDue.toISOString().split('T')[0];
+      }
+
+      // Load default sample phone for immediate showcase
+      fillAndSearchPhone('081-234-5678');
+    });
+  </script>
+</body>
+</html>
